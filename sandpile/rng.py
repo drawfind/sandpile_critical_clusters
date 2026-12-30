@@ -2,8 +2,8 @@
 
 Ensembles 1-5 use xoshiro256** (state: 4 x uint64) seeded through splitmix64.
 Ensemble 6 (persistent mosaics and snapshots) predates that choice.  It draws drop
-sites and Wilson walks from Numba's own Mersenne Twister and Manna grain directions
-from xorshift128+ (state: 2 x uint64).  Both are kept because changing a generator
+sites and Wilson walks from Numba's own Mersenne Twister, and Manna initial heights and
+grain directions from xorshift128+ (state: 2 x uint64).  Both are kept because changing a generator
 would change every archived trajectory.
 
 Do not modify the bit-level details here: archived seeds reproduce the archived
