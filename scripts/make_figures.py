@@ -85,8 +85,12 @@ def depth_panel(ax, records, specs, **style):
 
 
 def density_panel(ax, edges, records, balanced, unbalanced, labels, perc_seed):
-    """P(s) of the balanced model at all L and of the unbalanced one at the largest L,
-    with site percolation at the same occupation."""
+    """P(s) of the balanced model at all L, and of the unbalanced one against percolation.
+
+    The unbalanced model is shown at its largest L, with site percolation at the same
+    occupation.  `labels` holds the balanced name, a function (L, tau, Std) -> fit label, and
+    the unbalanced name.
+    """
     by_L = select(records, balanced)
     for (L, reps), (color, marker) in zip(by_L.items(), pl.SIZE_STYLES):
         pl.draw_cluster_density(ax, edges, [r["csd_counts"] for r in reps.values()], color, marker,
@@ -120,8 +124,10 @@ def rim_series(records, model, null):
 
 
 def trigger_panel(ax, specs, xlabel):
-    """P(q > 1) against the critical-neighbor count; `specs` holds (trigger arrays, category,
-    color, format, label, zorder)."""
+    """P(q > 1) against the critical-neighbor count.
+
+    `specs` lists (trigger arrays, category, color, format, label, zorder).
+    """
     for trig, category, color, fmt, label, zorder in specs:
         x, mean, std = stats.multiwave_probability(trig, category)
         if len(x):
@@ -136,7 +142,9 @@ def trigger_panel(ax, specs, xlabel):
 
 def load_rim_records(data_dir):
     """Stopping-rim records of BTW and Manna at all sizes, merged from their three archives.
-    The first-wave records in review_step2.npz have no rim data and are left out."""
+
+    The first-wave records in review_step2.npz have no rim data and are left out.
+    """
     records = {}
     for name in (archive.RIM_BTW, archive.RIM_MANNA_WAVE, archive.RIM_2048):
         path = os.path.join(data_dir, name)

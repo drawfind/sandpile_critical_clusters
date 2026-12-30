@@ -54,29 +54,37 @@ class Data:
         return select({k: r for k, r in records.items() if "base_h" in r}, model)
 
     def scalars(self, model):
+        """{L: {rep: scalar array}}; columns are listed in `run_scaling` and `run_kms`."""
         name = archive.KMS if model.startswith("kms") else archive.SCALING
         return select(self.records(name), model, "scalars")
 
 
 def ratio(by_L, num, den):
-    """{L: {rep: s[num] / s[den]}} from scalar arrays."""
+    """{L: {rep: s[num] / s[den]}} from scalar arrays.
+
+    The column numbers are listed in the docstrings of `run_scaling` and `run_kms`.
+    """
     return {L: {r: s[num] / max(s[den], 1.0) for r, s in reps.items()} for L, reps in by_L.items()}
 
 
 def exponent(values):
+    """(mean, Std) over replicates of the scaling exponent in L."""
     return mean_std(replicate_exponent(values)[0])
 
 
 def percent(pair, spec):
+    """`fmt` with a percent sign, unless the value is undefined."""
     text = fmt(pair, spec)
     return text if text == "--" else text + "%"
 
 
 def pooled(records, field):
+    """Sum of one field over replicates."""
     return np.sum([r[field] for r in records.values()], axis=0)
 
 
 def dashes(text):
+    """Replace the '--' of an undefined value by a dash."""
     return DASH if text == "--" else text
 
 

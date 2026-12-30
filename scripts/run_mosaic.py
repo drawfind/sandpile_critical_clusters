@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ensemble 6: one long trajectory per model and size with explicit cluster re-segmentation
-(observed and single-site chance curves of Fig. 3c).
+"""Ensemble 6: one long trajectory per model and size (Fig. 3c).
 
+Gives the observed and single-site chance curves.  Clusters are re-segmented explicitly.
 Uses the legacy generators (see sandpile/rng.py).  BTW runs reproduce the archive exactly.
 Archived Manna runs can be matched only statistically: the original program discarded
 unused direction bits at intervals set by wall-clock time.  New Manna runs are repeatable.

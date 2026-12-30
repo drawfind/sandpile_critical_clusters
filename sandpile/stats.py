@@ -71,6 +71,7 @@ def mean_std(vals):
 
 
 def sem(vals):
+    """Standard error of the mean of the finite entries."""
     arr = np.asarray([v for v in vals if math.isfinite(v)], dtype=np.float64)
     return float(np.std(arr, ddof=1)) / math.sqrt(len(arr)) if len(arr) > 1 else NAN
 
@@ -121,8 +122,8 @@ def fit_powerlaw_tau(edges, counts, x_min, x_max, min_count=5):
 def fit_conditional_SA(bin_stats, a_min, a_max, min_count):
     """Fit <S | A> ~ A^gamma on [a_min, a_max].  Returns (gamma, bins).
 
-    `bin_stats` columns: count, sum A, sum S  The published fits use min_count = 20 for
-    BTW and Manna and 10 for the KMS models.
+    `bin_stats` columns: count, sum A, sum S.  The published fits use min_count = 20
+    for BTW and Manna and 10 for the KMS models.
     """
     cnt, A_sum, S_sum = (bin_stats[:, i].astype(np.float64) for i in range(3))
     keep = (cnt >= min_count) & (A_sum > 0.0) & (S_sum > 0.0)
@@ -148,8 +149,11 @@ def replicate_exponent(values):
 # ---------------------------------------------------------------------------
 
 def dirichlet_green_core(L):
-    """Mean of G(x, x) over the central core, G being the inverse of the L x L Dirichlet
-    Laplacian.  Stationary BTW and Manna satisfy <topplings of the drop site> = G(x, x)."""
+    """Mean of G(x, x) over the central core, computed from the sine modes.
+
+    G is the inverse of the L x L Dirichlet Laplacian.  In stationary BTW and Manna the mean
+    number of topplings of the drop site x equals G(x, x).
+    """
     xs = np.arange(L // 4 + 1, L - L // 4 + 1, dtype=np.float64)
     ks = np.arange(1, L + 1, dtype=np.float64)
     modes = np.sin(np.outer(xs, ks) * (math.pi / (L + 1.0)))
@@ -204,13 +208,16 @@ def eval_conditioned_null(base, rim, min_base=10.0):
 
 def summarize_nulls(pairs, min_base=10.0):
     """Mean and Std of every NullResult field over replicates given as (base, rim) pairs.
-    Fractions are returned in percent (delta_phi in percentage points)."""
+
+    Fractions are returned in percent (delta_phi in percentage points).
+    """
     rows = np.asarray([eval_conditioned_null(b, r, min_base) for b, r in pairs])
     rows = rows * np.array([100.0, 100.0, 1.0, 100.0, 1.0, 1.0, 100.0])
     return NullResult(*(mean_std(rows[:, i]) for i in range(7)))
 
 
 def _single_site_null(drop_hs, rim_hs):
+    """Observed S_0 share of the rim, and the share expected from the heights alone."""
     n_rim = float(np.sum(rim_hs))
     drops_h = np.sum(drop_hs, axis=1)
     f0_h = np.divide(drop_hs[:, 1], drops_h, out=np.zeros(4), where=drops_h > 0.0)
@@ -219,7 +226,9 @@ def _single_site_null(drop_hs, rim_hs):
 
 def mosaic_rim_obs_and_null_stats(blk_drop_hs, blk_rim_hs):
     """Observed and height-matched S_0 rim share of one long run, with block SEMs.
-    Returns (obs, SEM, null, SEM, enrichment, SEM)."""
+
+    Returns (obs, SEM, null, SEM, enrichment, SEM).
+    """
     if float(np.sum(blk_rim_hs)) <= 0.0:
         return (NAN,) * 6
     obs, null = _single_site_null(np.sum(blk_drop_hs, axis=0), np.sum(blk_rim_hs, axis=0))
@@ -239,8 +248,11 @@ def mosaic_rim_obs_and_null_stats(blk_drop_hs, blk_rim_hs):
 
 def site_percolation_csd(p_occ, edges, seed, L_perc=1024, n_samples=20):
     """Cluster-size density of 4-connected site percolation at occupation `p_occ` < p_c.
-    Returns (centers, density) for bins with at least three clusters, or (None, None)."""
-    if not 0.0 < p_occ < 0.59:
+
+    Returns (centers, density) for bins with at least three clusters, or (None, None) if
+    `p_occ` is out of range or no cluster was found.
+    """
+    if not 0.0 < p_occ < 0.59:           # p_c = 0.5927
         return None, None
     rng = np.random.default_rng(seed)
     counts = np.zeros(len(edges) - 1, dtype=np.float64)
@@ -312,8 +324,11 @@ def stratum_mean_areas(trig):
 
 
 def surviving_gap(b_all, b_cf, ref):
-    """Percentage of the exponent gap to `ref` = (mean, Std) left in a counterfactual, with
-    Std propagated from the replicate covariance.  NaN if the gap is below 0.05."""
+    """Percentage of the exponent gap to `ref` = (mean, Std) left in a counterfactual.
+
+    Returns (percentage, Std), with Std propagated from the replicate covariance, or NaN if
+    the gap is at most 0.05.
+    """
     b_all, b_cf = np.asarray(b_all, dtype=np.float64), np.asarray(b_cf, dtype=np.float64)
     ok = np.isfinite(b_all) & np.isfinite(b_cf)
     if int(np.sum(ok)) < 2:
@@ -376,7 +391,10 @@ def distance_scaling(dist_by_L, min_count=10):
 
 def multiwave_probability(trig_reps, cat, min_pool=20, min_rep=5):
     """P(q > 1) in percent against n_3 (or n_crit) for one trigger category.
-    Returns (x, mean, Std), skipping x with fewer than `min_pool` pooled triggers."""
+
+    Returns (x, mean, Std), skipping x with fewer than `min_pool` pooled triggers.
+    Replicates with fewer than `min_rep` triggers at x are left out.
+    """
     pooled = np.sum(trig_reps, axis=0)
     xs, means, stds = [], [], []
     for k in range(5):

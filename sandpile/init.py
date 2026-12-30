@@ -15,6 +15,7 @@ from .rng import rand_int, rand_u01, xorshift128, xoshiro256ss
 
 @njit(cache=True)
 def neighbor_offsets(L):
+    """Index offsets to the N, S, W and E neighbors."""
     stride = L + 2
     off = np.empty(4, dtype=np.int32)
     off[0] = -stride
@@ -26,6 +27,7 @@ def neighbor_offsets(L):
 
 @njit(cache=True)
 def interior_mask(L):
+    """1 on lattice sites, 0 on the surrounding frame."""
     stride = L + 2
     mask = np.zeros(stride * stride, dtype=np.uint8)
     for r in range(1, L + 1):
@@ -96,6 +98,7 @@ def _tree_to_heights(L, offsets, parent_dir, parent_sub, w, H):
 
 @njit(cache=True)
 def _unit_weights(L):
+    """(tree-edge choice, weights, thresholds) that turn the weighted bijection into BTW."""
     n = (L + 2) * (L + 2)
     return np.zeros(n, dtype=np.int32), np.ones((n, 4), dtype=np.int32), np.full(n, 4, dtype=np.int32)
 
@@ -163,8 +166,11 @@ def sample_kms_undir_recurrent(L, w, H, rng):
 
 @njit(cache=True)
 def sample_btw_recurrent_legacy(L):
-    """As `sample_btw_recurrent`, with Numba's Mersenne Twister and N, E, S, W ordering
-    (Ensemble 6).  Call `rng.seed_numba` first."""
+    """`sample_btw_recurrent` with the random numbers of Ensemble 6.
+
+    Uses Numba's Mersenne Twister and the direction order N, E, S, W.  Call
+    `rng.seed_numba` first.
+    """
     stride = L + 2
     offsets = np.empty(4, dtype=np.int32)
     offsets[0] = -stride
@@ -194,7 +200,7 @@ def sample_btw_recurrent_legacy(L):
 
 @njit(cache=True)
 def build_kms_matrix(L, m_max, directed, rng):
-    """Quenched integer weights w[u, d] in {1..m_max} (d = N, S, W, E) and H[u] = sum_d w[u, d].
+    """Quenched integer weights w[u, d] in {1..m_max} and thresholds H[u] = sum_d w[u, d].
 
     Undirected: one weight per bond, shared by both ends (site-by-site balanced).
     Directed: four independent weights per site (balanced only on average).
@@ -240,7 +246,7 @@ def build_kms_matrix(L, m_max, directed, rng):
 
 @njit(cache=True)
 def _manna_height(rv):
-    """Inverse CDF of P(h) = (0.08, 0.19, 0.31, 0.42), near the stationary density."""
+    """Height for uniform `rv`: P(h) = (0.08, 0.19, 0.31, 0.42), near the stationary density."""
     if rv < 0.08:
         return 0
     if rv < 0.27:
@@ -252,6 +258,7 @@ def _manna_height(rv):
 
 @njit(cache=True)
 def init_manna(L, rng):
+    """Independent heights drawn from `_manna_height`."""
     stride = L + 2
     h = np.zeros(stride * stride, dtype=np.int32)
     for r in range(1, L + 1):

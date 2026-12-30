@@ -99,6 +99,7 @@ class Relaxation(unittest.TestCase):
 
 
 def lattice(heights):
+    """Flat array of `heights` surrounded by the empty frame."""
     return np.pad(np.asarray(heights, dtype=np.int32), 1).ravel()
 
 

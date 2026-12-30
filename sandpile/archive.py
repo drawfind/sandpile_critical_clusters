@@ -99,8 +99,11 @@ def _locked(path):
 
 
 def add_record(path, shared, key, record, with_rep=True):
-    """Add one record to the archive on disk.  The file is read again under a lock, so
-    runners that share an archive can work at the same time."""
+    """Add one record to the archive on disk.
+
+    The file is read again under a lock, so runners that share an archive can work at the
+    same time.
+    """
     with _locked(path):
         old_shared, records = load_archive(path) if os.path.exists(path) else ({}, {})
         records[key] = record
@@ -108,17 +111,22 @@ def add_record(path, shared, key, record, with_rep=True):
 
 
 def grid_index(L, sizes=SIZES):
-    """Position of L in the manuscript run order (largest first).  Other sizes get distinct
-    positions far outside the grid, so their seeds never collide with archived ones."""
+    """Position of L in the manuscript run order (largest first).
+
+    Other sizes get distinct positions far outside the grid, which keeps their seeds apart
+    from the archived ones.
+    """
     order = sorted(sizes, reverse=True)
     return order.index(L) if L in order else 1000 + L
 
 
 def default_warmup(L, per_site_row=200):
+    """Manuscript warmup in driving steps: max(50 000, per_site_row * L)."""
     return max(50_000, per_site_row * L)
 
 
 def fmt_time(seconds):
+    """Seconds as a short text such as 12.3s, 4m05s or 1h20m."""
     if seconds < 60.0:
         return f"{seconds:.1f}s"
     if seconds < 3600.0:

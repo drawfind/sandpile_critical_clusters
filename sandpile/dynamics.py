@@ -1,7 +1,7 @@
 """Relaxation kernels, cluster tracking and the recording loops of all six ensembles.
 
 Relaxation.  `relax` adds one grain and topples in FIFO order, emptying each site in bulk
-(k = h // H topplings at once).  The single loop in `_drain` serves BTW, Manna and KMS.  It
+(k = h // H topplings at once).  The single loop in `_topple` serves BTW, Manna and KMS.  It
 stores the pre-avalanche height and cluster label of every site on first contact and clears
 the label.
 
@@ -28,7 +28,7 @@ BTW, MANNA, KMS = 0, 1, 2                        # toppling rules
 N_H5_BINS = 25                                   # sum over 24 sites (0..72) in bins of 3
 DIST_LABELS = ("0 (S0)", "1", "2", "3-4", "5-8", "9-16", ">16")
 N_DIST_BINS = len(DIST_LABELS)
-INTERV_NAMES = (
+INTERV_NAMES = (                                 # explained in `_run_interventions`
     "ctrl", "shuf_S0", "shuf_S0_shift", "shuf_S0_rec", "shuf_S0_shift_rec", "swap_S0_C", "swap_S0_C_rec",
 )
 N_INTERV = len(INTERV_NAMES)
@@ -60,11 +60,18 @@ Workspace = namedtuple("Workspace", [
     "H",           # KMS thresholds; unused otherwise
 ])
 
-Avalanche = namedtuple("Avalanche", ["area", "S", "q", "max_nu", "n_seen"])
+Avalanche = namedtuple("Avalanche", [
+    "area",        # number of distinct toppled sites |A|
+    "S",           # total number of topplings
+    "q",           # topplings of the drop site (number of waves in balanced models)
+    "max_nu",      # largest number of topplings of any site
+    "n_seen",      # number of touched sites: toppled sites and stopping rim
+])
 
 
 @njit(cache=True)
 def make_workspace(L, rng, w, H):
+    """Allocate the scratch arrays of an L x L lattice (fields: see `Workspace`)."""
     n = (L + 2) * (L + 2)
     N = L * L
     cap = 1
@@ -101,8 +108,11 @@ def uniform_workspace(L, rng):
 
 @njit(cache=True)
 def prime_direction_bits(ws):
-    """Draw the first word of Manna directions.  Ensembles 1-3 do this for BTW as well,
-    where the word is discarded, so it is part of their random sequence."""
+    """Draw the first word of Manna directions.
+
+    `run_scaling`, `run_static_csd` and `run_rim_nulls` do this for BTW as well.  BTW never
+    uses the word, but drawing it is part of the archived random sequence.
+    """
     ws.bits[0] = xoshiro256ss(ws.rng)
     ws.bits[1] = np.uint64(32)
 
@@ -121,7 +131,7 @@ def core_bounds(L):
 def _start(ws, h, u0):
     """Open a new avalanche at u0 and add the driving grain.  Returns its stamp."""
     ws.stamp[0] += 1
-    if ws.stamp[0] >= 2_000_000_000:
+    if ws.stamp[0] >= 2_000_000_000:             # restart before int32 overflows
         ws.queued[:] = 0
         ws.seen[:] = 0
         ws.topp[:] = 0
@@ -139,15 +149,16 @@ def _start(ws, h, u0):
 
 
 @njit(cache=True, inline="always")
-def _drain(rule, ws, h, offsets, u0, frozen, area, S, q, max_nu, n_seen):
+def _topple(rule, ws, h, offsets, u0, frozen, area, S, q, max_nu, n_seen):
     """Topple from the single queued site u0 until every site is stable.
 
     BTW sends k grains to each neighbor and KMS k * w[u, d].  Manna sends each of its 4k
     grains in a random direction given by two bits; unused bits stay in `ws.bits` for the
     next avalanche.  A site may topple more than once per visit (bulk update).
 
-    frozen = 1 lets u0 topple only once: it keeps collecting grains but is not queued again.
-    The other arguments continue the running totals of an avalanche.
+    `frozen` lets u0 topple only once: it keeps collecting grains but is not queued again.
+    `area`, `S`, `q`, `max_nu` and `n_seen` are the totals so far: 0, 0, 0, 0, 1 for a new
+    avalanche.  Returns the updated totals as an `Avalanche`.
     """
     # Local names instead of ws.<field>, and no helper calls in the loop: otherwise Numba
     # counts array references on every grain transfer, which is several times slower.
@@ -163,11 +174,11 @@ def _drain(rule, ws, h, offsets, u0, frozen, area, S, q, max_nu, n_seen):
         u = fifo[head]
         head = (head + 1) & mask
         queued[u] = 0
-        if rule == KMS:
+        if rule == KMS:                          # k topplings leave u stable
             k = h[u] // H[u]
             h[u] -= k * H[u]
         else:
-            k = h[u] >> 2
+            k = h[u] >> 2                        # h // 4 and h % 4
             h[u] &= 3
         if k == 0:
             continue
@@ -219,14 +230,17 @@ def _drain(rule, ws, h, offsets, u0, frozen, area, S, q, max_nu, n_seen):
 
 @njit(cache=True)
 def relax(rule, ws, h, offsets, u0):
-    """Add a grain at u0, which must be one below threshold, and relax the avalanche."""
+    """Add a grain at u0, which must be one below threshold, and topple until stable.
+
+    `h` is updated in place.  Returns an `Avalanche`; per-site results stay in `ws`.
+    """
     _start(ws, h, u0)
-    # `_drain` is inlined, so a constant rule removes the branches of the other models.
+    # `_topple` is inlined, so a constant rule removes the branches of the other models.
     if rule == BTW:
-        return _drain(BTW, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
+        return _topple(BTW, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
     if rule == MANNA:
-        return _drain(MANNA, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
-    return _drain(KMS, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
+        return _topple(MANNA, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
+    return _topple(KMS, ws, h, offsets, u0, False, 0, 0, 0, 0, 1)
 
 
 @njit(cache=True)
@@ -239,13 +253,13 @@ def relax_btw_first_wave(ws, h, offsets, u0):
     Returns (avalanche, wave area, wave topplings).
     """
     stamp = _start(ws, h, u0)
-    av = _drain(BTW, ws, h, offsets, u0, True, 0, 0, 0, 0, 1)
+    av = _topple(BTW, ws, h, offsets, u0, True, 0, 0, 0, 0, 1)
     w1_area = av.area
     w1_S = av.S
     if h[u0] >= 4:
         ws.fifo[0] = u0
         ws.queued[u0] = stamp
-        av = _drain(BTW, ws, h, offsets, u0, False, av.area, av.S, av.q, av.max_nu, av.n_seen)
+        av = _topple(BTW, ws, h, offsets, u0, False, av.area, av.S, av.q, av.max_nu, av.n_seen)
     return av, w1_area, w1_S
 
 
@@ -293,7 +307,7 @@ def _dist_to_s0_bin(r0, c0, L, label):
     stride = L + 2
     if label[r0 * stride + c0] == 0:
         return 0
-    dist = 17
+    dist = 17                                    # stands for any distance above 16
     for d in range(1, 17):
         for dr in range(-d, d + 1):
             r = r0 + dr
@@ -320,7 +334,7 @@ def _dist_to_s0_bin(r0, c0, L, label):
 
 @njit(cache=True)
 def _height_before(ws, h, u, stamp):
-    """Height of u before avalanche `stamp`; stamp = -1 returns the current height."""
+    """Height of u before avalanche `stamp`; stamp = -1 gives the current height."""
     return ws.h_pre[u] if ws.seen[u] == stamp else h[u]
 
 
@@ -541,7 +555,10 @@ def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges):
 
 @njit(cache=True)
 def run_static_csd(L, rule, warmup, sample_steps, n_snapshots, rng, h, csd_edges):
-    """Cluster-size histogram summed over `n_snapshots` static snapshots."""
+    """Cluster-size histogram summed over `n_snapshots` static snapshots.
+
+    Returns (csd_counts, snap_stats); see `_add_cluster_snapshot`.
+    """
     stride = L + 2
     offsets = neighbor_offsets(L)
     ws = uniform_workspace(L, rng)
@@ -579,6 +596,7 @@ RimHist = namedtuple("RimHist", ["h", "hn3", "hsnn", "hh5"])   # last axis: [C, 
 
 @njit(cache=True)
 def _make_rim_hist():
+    """Empty histograms over h alone and h with n_3, the neighbor sum or the 5 x 5 sum."""
     return RimHist(
         np.zeros((4, 2), dtype=np.float64),
         np.zeros((4, 5, 2), dtype=np.float64),
@@ -589,6 +607,7 @@ def _make_rim_hist():
 
 @njit(cache=True)
 def _add_rim(hist, hu, n3, snn, h5_bin, in_s0):
+    """Count one site of height `hu` in all four histograms."""
     hist.h[hu, in_s0] += 1.0
     hist.hn3[hu, n3, in_s0] += 1.0
     hist.hsnn[hu, snn, in_s0] += 1.0
@@ -597,7 +616,7 @@ def _add_rim(hist, hu, n3, snn, h5_bin, in_s0):
 
 @njit(cache=True)
 def _add_trigger(row, qgt1, fA):
-    """row: [n, n(q > 1), sum A, n(q = 1), sum A(q = 1), sum A(q > 1), ...]"""
+    """Count one trigger in row = [n, n(q > 1), sum A, n(q = 1), sum A(q = 1), sum A(q > 1)]."""
     row[0] += 1.0
     row[2] += fA
     if qgt1:
@@ -617,6 +636,10 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
     avalanches with A >= 0.01 N (`rimt`), before the avalanche.
     Trigger categories: 0 = S_0, 1 = cluster < 0.01 N, 2 = cluster >= 0.01 N.
     `probe_snaps` > 0 adds the paired S_0 height interventions (BTW only).
+
+    Returns (base, rimt, trig_n3, trig_h5, interv_area, interv_diag).  trig_n3[category, n_3]
+    and trig_h5[category, H5 bin] have the columns of `_add_trigger`; the last two arrays are
+    described in `_run_interventions`.
     """
     stride = L + 2
     N = L * L
@@ -698,6 +721,7 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
 
 @njit(cache=True)
 def _add_distance(row, qgt1, fA):
+    """Count one trigger in row = [n, n(q > 1), sum A, sum A(q = 1)]."""
     row[0] += 1.0
     row[2] += fA
     if qgt1:
@@ -708,8 +732,10 @@ def _add_distance(row, qgt1, fA):
 
 @njit(cache=True)
 def run_distance(L, warmup, steps, rng, h):
-    """BTW trigger statistics by (distance to S_0, n_3) only; much cheaper than
-    `run_rim_nulls`.  Same layout as its `trig_dist`."""
+    """BTW trigger statistics by distance to S_0 and n_3.
+
+    Returns trig_dist[distance bin, n_3] with the columns of `_add_distance`.
+    """
     stride = L + 2
     lo, hi = core_bounds(L)
     offsets = neighbor_offsets(L)
@@ -783,8 +809,12 @@ def _locally_forbidden(h, interior, stride, u):
 
 @njit(cache=True)
 def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, rng, burned, deg):
-    """Random height swaps between sites_a and sites_b, keeping only batches that pass the
-    burning test.  Failed batches are reverted and the batch size is halved."""
+    """Swap random heights between `sites_a` and `sites_b`, keeping the state recurrent.
+
+    Swaps are applied in batches.  A batch that fails the burning test is reverted and the
+    batch size halved; after a success it is doubled.  Stops after `target` accepted swaps
+    or `max_burn_checks` tests.
+    """
     stride = L + 2
     batch_max = min(16 if L <= 128 else (32 if L <= 256 else 64), max(1, target))
     batch = batch_max
@@ -834,6 +864,7 @@ def _probe(L, h, ws, u0):
 
 @njit(cache=True)
 def _changed_fraction(h_old, h_new, sites):
+    """Fraction of `sites` whose height differs between the two states."""
     n_changed = 0
     for u in sites:
         if h_old[u] != h_new[u]:
@@ -844,7 +875,7 @@ def _changed_fraction(h_old, h_new, sites):
 @njit(cache=True)
 def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
                        burned, deg, areas, diag):
-    """Launch identical-trigger probe avalanches on the current state and six modified copies.
+    """Launch probe avalanches from the same triggers on the current and six modified states.
 
     Modifications (INTERV_NAMES[1:]): permute heights within S_0; the same on a cyclically
     shifted S_0 mask; both again with burning-tested swaps; exchange heights between S_0 and
@@ -946,8 +977,9 @@ def run_first_wave(L, warmup, steps, rng, h):
     joint[size, distance, n_3]: n, n(q > 1), sum A, sum A(q = 1), sum A(q > 1), sum W1,
       sum W1(q > 1).  Size classes: S_0 and clusters split at 0.001, 0.01 and
       0.04 of the lattice.
-    audit: drops, triggers, #waves with a repeated toppling (must be 0), then (drops, sum h)
-      for both halves of the run.
+    audit: drops, triggers, #first waves with a repeated toppling (must be 0), then
+      (drops, sum h) for both halves of the run.
+    Returns (audit, joint).
     """
     stride = L + 2
     N = L * L
@@ -1024,6 +1056,8 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
       27 fraction of balanced bulk sites.
     base, rimt: histograms over (slack H - h, n_crit) of core drops and of core rim sites of
       avalanches with A >= 0.01 N.
+    trig_nc[category, n_crit]: columns of `_add_trigger`, categories as in `run_rim_nulls`.
+    Returns (scalars, coarse_a, csd_counts, snap_stats, base, rimt, trig_nc).
     """
     stride = L + 2
     N = L * L
@@ -1038,6 +1072,7 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
     for r in range(2, L):
         for c in range(2, L):
             u = r * stride + c
+            # balanced: the neighbors send u as many grains as u itself releases
             if w[u - stride, 1] + w[u + stride, 0] + w[u - 1, 3] + w[u + 1, 2] == H[u]:
                 n_balanced += 1
     scalars[27] = float(n_balanced) / float(max((L - 2) * (L - 2), 1))
@@ -1155,6 +1190,7 @@ Mosaic = namedtuple("Mosaic", [
 
 @njit(cache=True)
 def make_mosaic(L):
+    """Empty mosaic: every id is unused and every site belongs to S_0."""
     N = L * L
     free = np.empty(N, dtype=np.int32)
     for i in range(N):
@@ -1175,8 +1211,11 @@ def make_mosaic(L):
 
 @njit(cache=True)
 def _removal_keeps_connected(cid, stride, u, i):
-    """Whether cluster `i` certainly stays connected after losing site u: its members among
-    the four neighbors of u must be linked within the ring of eight surrounding sites."""
+    """Whether cluster `i` certainly stays connected after losing site u.
+
+    True if its members among the four neighbors of u are linked within the ring of eight
+    surrounding sites.  False means only that a longer path would have to be checked.
+    """
     ring = (u - stride, u - stride + 1, u + 1, u + stride + 1, u + stride, u + stride - 1, u - 1, u - stride - 1)
     n_nn = 0
     n_groups = 0       # runs of consecutive ring members containing a nearest neighbor
@@ -1238,7 +1277,7 @@ def _update_mosaic(ws, mos, h, offsets, n_seen):
         else:
             mos.state[i] = 2
 
-    # Fragments of re-segmented clusters always border a touched site
+    # Every fragment of a re-segmented cluster borders a touched site.
     for k in range(n_seen):
         for d in range(4):
             v = ws.seen_list[k] + offsets[d]
@@ -1298,9 +1337,10 @@ def _update_mosaic(ws, mos, h, offsets, n_seen):
 def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h):
     """Rim and host-cluster statistics in `n_blocks` consecutive blocks.
 
+    Returns (drop_hs, rimt_hs, host_stats).
     drop_hs, rimt_hs[block, h, in S_0]: core drops, and core rim sites of avalanches with
       A >= 0.01 N.
-    host[block]: (drops, sum h) on S_0, the same on clusters, then for avalanches with
+    host_stats[block]: (drops, sum h) on S_0, the same on clusters, then for avalanches with
       A >= 0.01 N from clusters C with |C| >= 0.01 N their number and the sum of |A n C|/|C|.
     Requires `rng.seed_numba` (drop sites use Numba's generator); `rng` supplies the Manna
     directions.
@@ -1362,9 +1402,10 @@ def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h):
 
 @njit(cache=True)
 def capture_snapshot(L, rule, warmup, max_search, min_host, min_area, max_area, min_q, event_index, rng, h):
-    """Run until the `event_index`-th qualifying core avalanche after warmup and return the
-    configuration just before it.
+    """Capture the configuration just before a large core avalanche.
 
+    The avalanche is the `event_index`-th after warmup with a host cluster of at least
+    `min_host` sites, `min_area` <= A <= `max_area` and q >= `min_q`.
     Returns (meta, cid, size, h, nu, rim) with L x L maps and meta = [found, search steps,
     row, column, host id, host size, area, q, S, max_nu].  Same random streams as
     `run_mosaic`.

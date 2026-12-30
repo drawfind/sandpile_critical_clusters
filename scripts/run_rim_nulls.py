@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Ensemble 3: stopping-rim nulls, trigger conditioning and S_0 height interventions for BTW
-and Manna (Tables II, III, IV, VIII; Figs. 3c, 3d).
+"""Ensemble 3: stopping rims, triggers and interventions (Tables II, III, IV, VIII; Figs. 3c, 3d).
 
+Records stopping-rim nulls and trigger conditioning for BTW and Manna, and S_0 height
+interventions for BTW.
 Runs are stored where the archived ones are: BTW up to L = 1024 in collar_null_interv.npz,
 Manna up to L = 1024 in review_step2.npz, and L = 2048 in nbhd_null_L2048.npz.
 Interventions run for BTW with L <= 512.
@@ -26,6 +27,7 @@ def simulate(cfg):
     rng = seed_xoshiro(cfg["seed"])
     L, manna = cfg["L"], cfg["model"] == "manna"
     h = init_manna(L, rng) if manna else sample_btw_recurrent(L, rng)
+    # The two numbers before `rng` are probes per snapshot and burning tests per modified state.
     base, rimt, trig_n3, trig_h5, interv_area, interv_diag = run_rim_nulls(
         L, MANNA if manna else BTW, cfg["warmup"], cfg["steps"],
         PROBE_SNAPSHOTS if cfg["interventions"] else 0, PROBES_PER_SNAPSHOT, 400 if L <= 256 else 200, rng, h)

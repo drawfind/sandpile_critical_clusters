@@ -38,8 +38,11 @@ class Runners(unittest.TestCase):
 
     @unittest.skipUnless((DATA / archive.SCALING).exists(), "archives not in data/")
     def test_replicates_are_bitwise_identical_to_archives(self):
-        """Rerun L = 128 replicates with default seeds, warmup and steps.  The manuscript runs
-        recorded more: further fields, and further trailing columns in the arrays listed here."""
+        """Rerun L = 128 replicates with default seeds, warmup and steps.
+
+        The manuscript runs recorded more: further fields, and further trailing columns in the
+        arrays listed in `longer`.
+        """
         longer = {"coarse_a", "fine_a", "trig_n3", "interv_diag"}
         for runner, name, model in (
             (run_scaling, archive.SCALING, "manna"),

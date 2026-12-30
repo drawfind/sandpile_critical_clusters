@@ -114,11 +114,13 @@ def draw_cluster_density(ax, edges, counts_reps, color, marker, label, min_count
 
 
 def draw_powerlaw_fit(ax, x_lo, x_hi, tau, intercept, label):
+    """Dashed line exp(intercept) * x^-tau from x_lo to x_hi."""
     x = np.geomspace(x_lo, x_hi, 80)
     ax.plot(x, np.exp(intercept) * x ** (-tau), "--", color=BLACK, lw=1.7, zorder=10, label=label)
 
 
 def finish_density_axis(ax):
+    """Axes, title and legend of panel (b)."""
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel(r"Cluster size $s$")
@@ -129,6 +131,7 @@ def finish_density_axis(ax):
 
 
 def draw_enrichment_arrow(ax, x, y_lo, y_hi, text, color, text_color, fontsize):
+    """Vertical double arrow between chance and observation, labeled with their ratio."""
     ax.annotate("", xy=(x * 1.04, y_hi), xytext=(x * 1.04, y_lo),
                 arrowprops=dict(arrowstyle="<->", color=color, lw=1.1))
     ax.text(x * 0.96, 0.5 * (y_lo + y_hi), text, color=text_color, fontsize=fontsize,
@@ -136,6 +139,7 @@ def draw_enrichment_arrow(ax, x, y_lo, y_hi, text, color, text_color, fontsize):
 
 
 def finish_rim_axis(ax, Ls, title, **legend):
+    """Axes, title and legend of panel (c); `legend` is passed to `ax.legend`."""
     format_L_axis(ax, Ls)
     ax.set_ylim(0.0, 102.0)
     ax.set_xlabel(r"Lattice size $L$")
@@ -146,6 +150,7 @@ def finish_rim_axis(ax, Ls, title, **legend):
 
 
 def finish_trigger_axis(ax, xlabel):
+    """Axes, title and legend of panel (d)."""
     ax.set_xticks(np.arange(5))
     ax.set_xlim(-0.25, 4.25)
     ax.set_ylim(-3.0, 105.0)

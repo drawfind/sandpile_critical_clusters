@@ -1,3 +1,5 @@
+"""Test package; importing it makes `sandpile` and the scripts importable."""
+
 import sys
 from pathlib import Path
 

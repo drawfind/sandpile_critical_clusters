@@ -3,8 +3,8 @@
 Ensembles 1-5 use xoshiro256** (state: 4 x uint64) seeded through splitmix64.
 Ensemble 6 (persistent mosaics and snapshots) predates that choice.  It draws drop
 sites and Wilson walks from Numba's own Mersenne Twister, and Manna initial heights and
-grain directions from xorshift128+ (state: 2 x uint64).  Both are kept because changing a generator
-would change every archived trajectory.
+grain directions from xorshift128+ (state: 2 x uint64).  Both are kept because changing a
+generator would change every archived trajectory.
 
 Do not modify the bit-level details here: archived seeds reproduce the archived
 data only with exactly these sequences.
@@ -37,6 +37,7 @@ def seed_xoshiro(seed):
 
 @njit(cache=True)
 def _rotl(x, k):
+    """Rotate the 64-bit word `x` left by `k` bits."""
     return (x << np.uint64(k)) | (x >> np.uint64(64 - k))
 
 
@@ -84,6 +85,7 @@ def seed_xorshift(seed):
 
 @njit(cache=True)
 def xorshift128(s):
+    """Next 64-bit output of xorshift128+ (advances `s` in place)."""
     s0 = s[0]
     s1 = s[1]
     t = s0
