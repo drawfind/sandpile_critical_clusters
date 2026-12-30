@@ -250,13 +250,24 @@ def table_6(data):
     return "Conditional exponent gamma(L)", [(header, rows), (header, notes)]
 
 
+DISTANCES = ("0 (S_0)", "1", "2", "3–4", "5–8", "9–16", "> 16")     # Manhattan distance to S_0
+
+
 def table_7(data):
     waves = {L: reps for L, reps in select(data.records(archive.RIM_MANNA_WAVE), "btw").items()
              if all("joint_s_d_n3" in r for r in reps.values())}
     if not waves:
         raise FileNotFoundError(f"no first-wave runs in {archive.RIM_MANNA_WAVE}")
     L = max(waves)
-    J = np.sum(pooled(waves[L], "joint_s_d_n3"), axis=(1, 2))    # by host size: S_0, two small, two large
+    joint = pooled(waves[L], "joint_s_d_n3")                     # host size, distance, n_3, quantity
+    part_a = [[d] for d in DISTANCES]
+    for k in (2, 3):
+        n = joint[:, :, k, 0]
+        P, A = 100 * divide(joint[:, :, k, 1], n, 100), divide(joint[:, :, k, 2], n, 100) / 1e3
+        part_a[0] += [f"{P[0, 0]:.0f}", f"{A[0, 0]:.0f}", "", ""]
+        for d in range(1, len(DISTANCES)):
+            part_a[d] += [span(P[1:, d], ".0f")] + [f"{a:.0f}" for a in A[2:, d]]
+    J = np.sum(joint, axis=(1, 2))                               # by host size: S_0, two small, two large
     by_cat = np.array([J[0], J[1] + J[2], J[3] + J[4]])
     n, n_multi, A_q1, W1 = by_cat[:, 0], by_cat[:, 1], by_cat[:, 3], by_cat[:, 5]
     mean = W1 / np.maximum(n, 1.0)
@@ -264,8 +275,9 @@ def table_7(data):
     audit = pooled(waves[L], "audit")
     rows = [["Unconditional <|W1|>", f"{mean[0]:,.0f}"] + [f"{m:,.0f} ({m / mean[0]:.1f}×)" for m in mean[1:]],
             ["Single wave <|W1| | q = 1>"] + [f"{s:,.0f}" for s in single]]
-    return (f"First waves in BTW (L = {L}, {int(audit[1]):,} triggers, {int(audit[2])} rigidity violations)",
-            [(["Condition", "S_0", "C_sm", "C_lg"], rows)])
+    header = ["d"] + [f"{x}, n3 = {k}" for k in (2, 3) for x in ("P (%)", "A/1000 C_2", "C_3", "C_4")]
+    return (f"Host size, distance and first waves in BTW (L = {L}, {int(audit[1]):,} triggers, "
+            f"{int(audit[2])} rigidity violations)", [(header, part_a), (["Condition", "S_0", "C_sm", "C_lg"], rows)])
 
 
 def table_8(data):
@@ -316,9 +328,9 @@ def divide(a, b, min_count=1):
 
 
 def local_slopes(edges, reps):
-    """Slopes -d ln P(s) / d ln s of replicate cluster-size histograms, one per decade."""
+    """Slopes -d ln P(s) / d ln s of replicate cluster-size histograms, in the first and last fitted decade."""
     return "; ".join(fmt(mean_std([stats.fit_powerlaw_tau(edges, r["csd_counts"], lo, 10 * lo)[0] for r in reps]), ".2f")
-                     for lo in (10, 100, 1_000, 10_000))
+                     for lo in (10, 10_000))
 
 
 def percolation_ratio(edges, reps, seed, s_max):
@@ -354,39 +366,37 @@ def topplings_per_site(reps):
 
 
 def text_scaling(data):
-    rows, last, exponents = [], {}, {}
+    rows, last = [], {}
     edges = data.shared(archive.SCALING)["fine_area_edges"]
     for model in ("btw", "manna"):
         by_L = data.scalars(model)
         L = max(by_L)
         s = last[model] = np.array(list(by_L[L].values()))
-        nu = mean_std(s[:, 4] / s[:, 0])
+        nu = {k: mean_std([x[4] / x[0] for x in reps.values()])[0] for k, reps in by_L.items()}
         drift = [abs(mean_std([x[29] / x[28] - x[25] / x[24] for x in reps.values()])[0]) for reps in by_L.values()]
         A = select(data.records(archive.SCALING), model, "fine_a")[L]
         tau = [stats.fit_powerlaw_tau(edges, a[:, 0], 100, 0.05 * L * L)[0] for a in A.values()]
-        exponents[model] = replicate_exponent(ratio(by_L, 3, 1))[0]
         steep = replicate_exponent({k: v for k, v in ratio(by_L, 2, 3).items() if k >= 1024})[0] \
             if sum(k >= 1024 for k in by_L) > 1 else [np.nan]
         rows += [
             (f"{model}: core triggers per run, all L", span([x[1] for r in by_L.values() for x in r.values()], ",.0f")),
-            (f"{model}: <nu_i0>", fmt(nu)),
-            (f"{model}: |<nu_i0> / G - 1|", f"{100 * abs(nu[0] / stats.dirichlet_green_core(L) - 1):.2f}%"),
+            (f"{model}: largest |<nu_i0> / G - 1|, all L",
+             f"{100 * max(abs(v / stats.dirichlet_green_core(k) - 1) for k, v in nu.items()):.2f}%"),
             (f"{model}: largest mean half-run height drift", f"{max(drift):.4f}"),
-            (f"{model}: <h>", fmt(mean_std((s[:, 25] + s[:, 29]) / s[:, 0]))),
             (f"{model}: p_trig", fmt(mean_std(s[:, 1] / s[:, 0]))),
             (f"{model}: P(q > 1)", percent(mean_std(100 * s[:, 17] / s[:, 1]), ".1f")),
             (f"{model}: <A | q = 1>", fmt(mean_std(s[:, 15] / s[:, 14]), ",.0f")),
             (f"{model}: <A | q > 1>", fmt(mean_std(divide(s[:, 18], s[:, 17])), ",.0f")),
             (f"{model}: max nu > q, all avalanches", percent(mean_std(100 * s[:, 7] / s[:, 1]), ".1f")),
-            (f"{model}: max nu > q, A >= 100", percent(mean_std(100 * divide(s[:, 11], s[:, 10])), ".1f")),
             (f"{model}: <max nu / q>, A >= 100", fmt(mean_std(divide(s[:, 12], s[:, 10])), ".2f")),
             (f"{model}: tau_a on [100, 0.05 N]", fmt(mean_std(tau))),
-            (f"{model}: beta_A", fmt(mean_std(exponents[model]))),
             (f"{model}: <S>/<A> at A = 100–300",
              topplings_per_site(select(data.records(archive.SCALING), model)[L].values())),
             (f"{model}: D_s", fmt(exponent(ratio(by_L, 22, 2)))),
             (f"{model}: alpha, L >= 1024", fmt(mean_std(steep))),
         ]
+    s = last["btw"]
+    rows.append(("btw: <h>", fmt(mean_std((s[:, 25] + s[:, 29]) / s[:, 0]))))
     b, m = last["btw"].mean(axis=0), last["manna"].mean(axis=0)
     sc = {model: data.scalars(model) for model in last}
     means = {(model, n): {L: mean_std(v.values())[0] for L, v in ratio(sc[model], n, 1).items()}
@@ -402,13 +412,12 @@ def text_static(data):
     records, edges = data.records(archive.STATIC_CSD), data.shared(archive.STATIC_CSD)["csd_edges"]
     btw, manna = select(records, "btw"), select(records, "manna")
     L = max(btw)
-    rows = [(f"btw: tau_c on [{lo}, {hi} N]", fmt(mean_std(
-        [stats.fit_powerlaw_tau(edges, r["csd_counts"], lo, hi * L * L)[0] for r in btw[L].values()])))
-        for lo, hi in ((10, 0.01), (50, 0.02))]
+    rows = [("btw: tau_c on [10, 0.01 N]", fmt(mean_std(
+        [stats.fit_powerlaw_tau(edges, r["csd_counts"], 10, 0.01 * L * L)[0] for r in btw[L].values()])))]
     p = np.mean([1.0 - r["snap_stats"][6] / r["snap_stats"][0] for r in manna[L].values()])
     ratio_s = percolation_ratio(edges, list(manna[L].values()), 202699, 45)
     return rows + [
-        ("btw: tau_c by decade, s = 10–10^5", local_slopes(edges, btw[L].values())),
+        ("btw: tau_c, s = 10–100; 10^4–10^5", local_slopes(edges, btw[L].values())),
         ("largest cluster in any snapshot: btw; manna, all L", "; ".join(
             f"{max(r['snap_stats'][5] for reps in by_L.values() for r in reps.values()):,.0f}" for by_L in (btw, manna))),
         ("manna: cluster-site density p", f"{p:.3f}"),
@@ -419,26 +428,25 @@ def text_static(data):
 
 def text_rims(data):
     rows = []
-    nulls = {"h": "h", "hn3": "(h, n3)", "hsnn": "(h, Snn)", "hh5": "(h, H5x5)"}
+    nulls = ("h", "hn3", "hsnn", "hh5")
     for model in ("btw", "manna"):
         by_L = data.rim_records(model)
-        res = {(L, n): stats.summarize_nulls([(r[f"base_{n}"], r[f"rimt_{n}"]) for r in reps.values()])
-               for L, reps in by_L.items() for n in nulls}
         rows += [
             (f"{model}: core triggers per run, all L",
              span([np.sum(r["trig_n3"][:, :, 0]) for reps in by_L.values() for r in reps.values()], ",.0f")),
-            (f"{model}: E_rim, all nulls and L", span([r.E_rim[0] for r in res.values()])),
-            (f"{model}: OR, all nulls and L", span([r.or_mh[0] for r in res.values()])),
         ]
         t = pooled(by_L[max(by_L)], "trig_n3")
-        P, A, n = divide(t[..., 1], t[..., 0]), divide(t[..., 2], t[..., 0]), t[..., 0]
-        rows.append((f"{model}: triggers on S_0 at n_3 = 4", f"{n[0, 4]:,.0f}"))
+        P, n = divide(t[..., 1], t[..., 0]), t[..., 0]
         rows += [(f"{model}: P(q > 1) at n_3 = {k}", f"{100 * t[:, k, 1].sum() / max(n[:, k].sum(), 1):.1f}%") for k in (0, 4)]
         if model == "btw":
             rows += [("btw: P(q > 1), clusters / S_0 at n_3 = 1–3", span(divide(P[1:], P[0], 1e-9)[:, 1:4], ".1f")),
-                     ("btw: <A>, C_lg / S_0 at n_3 = 1–3", span((A[2] / A[0])[1:4], ".1f"))]
+                     ("btw: triggers on S_0 at n_3 = 4", f"{n[0, 4]:,.0f}")]
         else:
-            rows += [("manna: <A> by trigger category", span(divide(t[..., 2].sum(1), n.sum(1)), ",.0f")),
+            res = [stats.summarize_nulls([(r[f"base_{m}"], r[f"rimt_{m}"]) for r in reps.values()])
+                   for reps in by_L.values() for m in nulls]
+            rows += [("manna: E_rim, all nulls and L", span([r.E_rim[0] for r in res])),
+                     ("manna: OR, all nulls and L", span([r.or_mh[0] for r in res])),
+                     ("manna: <A> by trigger category", span(divide(t[..., 2].sum(1), n.sum(1)), ",.0f")),
                      ("manna: odds ratio of q > 1, C_sm / S_0 at matched n_3, each L", "; ".join(
                          fmt(matched_odds_ratio(reps.values(), "trig_n3"), ".2f") for reps in by_L.values()))]
     return rows
@@ -448,9 +456,7 @@ def text_distance(data):
     by_L = select(data.records(archive.DISTANCE), "btw", "trig_dist")
     res = stats.distance_scaling(by_L)
     rows = [("beta_A, all triggers", fmt(res["overall"], ".2f"))]
-    labels = ("d = 0", "d = 1", "d = 2", "d = 3–4", "d = 5–8", "d = 9–16", "d > 16")
-    for d, b in zip(labels, res["bins"]):
-        rows.append((f"beta_A at {d}: all; n_3 = 2; n_3 = 3", "; ".join(fmt(b[k], ".2f") for k in ("all", "n2", "n3"))))
+    rows += [(f"beta_A at {d}", fmt(res["bins"][i]["all"], ".2f")) for i, d in ((0, "d = 0"), (-1, "d > 16"))]
     for L in (min(by_L), max(by_L)):
         n = np.sum(list(by_L[L].values()), axis=0)[..., 0].sum(axis=1)
         rows.append((f"L = {L}: share of triggers at d = 0; d > 16", f"{100 * n[0] / n.sum():.1f}%; {100 * n[-1] / n.sum():.1f}%"))
@@ -462,17 +468,8 @@ def text_first_wave(data):
     if not waves:
         raise FileNotFoundError(f"no first-wave runs in {archive.RIM_MANNA_WAVE}")
     J = np.sum(list(waves[max(waves)].values()), axis=0)
-    rows = []
-    distances = ((1, 1, "d = 1"), (2, 2, "d = 2"), (3, 3, "d = 3–4"), (4, 5, "d = 5–16"), (6, 6, "d > 16"))
-    for k in (2, 3):
-        N, P = J[:, :, k, 0], 100 * divide(J[:, :, k, 1], J[:, :, k, 0], 100)
-        A = divide(J[:, :, k, 2], J[:, :, k, 0], 100) / 1e3
-        rows.append((f"n_3 = {k}: N; P(q > 1); <A> on S_0", f"{N[0, 0]:,.0f}; {P[0, 0]:.0f}%; {A[0, 0]:.0f}k"))
-        rows += [(f"n_3 = {k}, {label}: P(q > 1), C_1–C_4", span(P[1:, i:j + 1], ".0f") + "%") for i, j, label in distances]
-        rows += [(f"n_3 = {k}, C_{c}: <A>/1000 at d = 1, 2, 3–4, 5–8, 9–16, > 16", ", ".join(f"{a:.0f}" for a in A[c, 1:]))
-                 for c in (2, 3, 4)]
-        rows += [(f"n_3 = {k}, d = 1–2: N, C_2–C_4", span(N[2:, 1:3], ",.0f")),
-                 (f"n_3 = {k}, d >= 3: N, C_2–C_4", span(N[2:, 3:], ",.0f"))]
+    N = J[2:, :, 3, 0]
+    rows = [("n_3 = 3, d = 1–2: N, C_2–C_4", span(N[:, 1:3], ",.0f"))]
     c = np.array([J[0], J[1] + J[2], J[3] + J[4]]).sum(axis=1)
     W = divide(c[..., 5], c[..., 0])
     rows += [(f"<|W1|>, {name} / S_0 at n_3 = 1–3", span((W[i] / W[0])[1:4], ".1f")) for i, name in ((1, "C_sm"), (2, "C_lg"))]
@@ -481,7 +478,7 @@ def text_first_wave(data):
 
 
 def text_kms(data):
-    rows = []
+    rows, means = [], {}
     edges = data.shared(archive.KMS)["csd_edges"]
     for model in ("kms_undir", "kms_dir"):
         by_L = select(data.records(archive.KMS), model)
@@ -498,37 +495,34 @@ def text_kms(data):
         rows += [
             (f"{model}: <S>", fmt(mean_std(s[:, 2] / s[:, 1]), ",.0f")),
             (f"{model}: <q>", fmt(mean_std(s[:, 4] / s[:, 1]))),
-            (f"{model}: <A>", fmt(mean_std(s[:, 3] / s[:, 1]), ",.0f")),
-            (f"{model}: <S>/<A>", fmt(mean_std(s[:, 2] / s[:, 3]), ".1f")),
             (f"{model}: <max nu / q>, A >= 100", fmt(mean_std(divide(s[:, 11], s[:, 9])), ".1f")),
-            (f"{model}: max nu > q, A >= 100", percent(mean_std(100 * divide(s[:, 10], s[:, 9])), ".1f")),
-            (f"{model}: <h/H> on clusters; on S_0", "; ".join(fmt(mean_std(s[:, i + 1] / s[:, i])) for i in (23, 25))),
-            (f"{model}: core S_0 fraction, L = {min(by_L)}; {L}", f"{fmt(core[min(by_L)])}; {fmt(core[L])}"),
-            (f"{model}: cluster-site density p", fmt(mean_std(1 - snap[:, 6] / snap[:, 0]))),
-            (f"{model}: <s_max>", fmt(mean_std(snap[:, 4] / snap[:, 0]), ",.0f")),
             (f"{model}: E_rim; OR; coverage in %, all L", "; ".join(
                 (span([r.E_rim[0] for r in nulls]), span([r.or_mh[0] for r in nulls]),
                  span([r.coverage[0] for r in nulls], ".1f")))),
             (f"{model}: largest mean half-run drift of <h/H>", f"{np.max(np.abs(drift)):.4f}"),
             (f"{model}: <S>/<A> at A = 100–300", topplings_per_site(reps)),
-            (f"{model}: P(q > 1) at n_crit = 4, S_0; C_sm", f"{100 * P[0, 4]:.1f}%; {100 * P[1, 4]:.1f}%"),
-            (f"{model}: <A> on S_0; C_sm", "; ".join(f"{a:,.0f}" for a in divide(t[:2, :, 2].sum(1), t[:2, :, 0].sum(1)))),
         ]
         if model == "kms_undir":             # the directed model has no power-law clusters
             tau = [stats.fit_powerlaw_tau(edges, r["csd_counts"], 10, 0.01 * L * L)[0] for r in reps]
             rows += [(f"{model}: tau_c on [10, 0.01 N]", fmt(mean_std(tau))), (f"{model}: D_c", fmt(exponent(spread))),
-                     (f"{model}: tau_c by decade, s = 10–10^5", local_slopes(edges, reps))]
+                     (f"{model}: tau_c, s = 10–100; 10^4–10^5", local_slopes(edges, reps)),
+                     (f"{model}: <h/H> on clusters; on S_0", "; ".join(fmt(mean_std(s[:, i + 1] / s[:, i])) for i in (23, 25))),
+                     (f"{model}: core S_0 fraction, L = {min(by_L)}; {L}", f"{fmt(core[min(by_L)])}; {fmt(core[L])}")]
+            rows += [(f"{model}: {label}, clusters / S_0 at n_crit = 1–3", span(divide(x[1:], x[0], 1e-9)[:, 1:4], ".1f"))
+                     for label, x in (("P(q > 1)", P), ("<A>", A))]
         else:
             single = [stats.eval_conditioned_null(r["base_slnc"], r["rimt_slnc"]).or_mh for v in by_L.values() for r in v.values()]
             rows += [
+                (f"{model}: cluster-site density p", fmt(mean_std(1 - snap[:, 6] / snap[:, 0]))),
                 (f"{model}: odds ratio of q > 1, C_sm / S_0 at matched n_crit, each L", "; ".join(
                     fmt(matched_odds_ratio(v.values(), "trig_nc"), ".2f") for v in by_L.values())),
                 (f"{model}: runs with rim OR > 1", f"{np.sum(np.array(single) > 1)} of {len(single)}"),
                 (f"{model} / percolation, s = 1–10", span(list(percolation_ratio(edges, reps, 98765, 10).values()))),
             ]
-        for i, name in ((1, "C_sm"), (2, "C_lg")):
-            rows += [(f"{model}: {label}, {name} / S_0 at n_crit = 1–3", span(divide(x[i], x[0], 1e-9)[1:4], ".1f"))
-                     for label, x in (("P(q > 1)", P), ("<A>", A)) if np.any(np.isfinite(x[i]))]
+        means[model] = s[:, 1:4].mean(axis=0)            # triggers, S, A
+    u, d = means["kms_undir"], means["kms_dir"]
+    rows += [("kms_undir / kms_dir: <A>", f"{u[2] / u[0] / (d[2] / d[0]):.1f}"),
+             ("kms_dir / kms_undir: <S>/<A>", f"{d[1] / d[2] / (u[1] / u[2]):.1f}")]
     return rows
 
 
@@ -567,10 +561,9 @@ def text_interventions(data):
         reps = [r for r in reps.values() if r.get("interv_diag", np.zeros((1, 1)))[0, 0] > 0]
         for name in ("shuf_S0", "shuf_S0_shift") if reps else ():
             m = INTERV_NAMES.index(name)
-            A = [divide(r["interv_area"][m, 1], r["interv_area"][m, 2]) for r in reps]
             recurrent = 100 * np.mean([r["interv_diag"][m, 1] / r["interv_diag"][m, 0] for r in reps])
-            rows.append((f"L = {L}: A/A_ctrl, permutation in {'S_0' if name == 'shuf_S0' else 'shifted mask'}; recurrent",
-                         f"{fmt(mean_std(A), '.2f')}; {recurrent:.0f}%"))
+            rows.append((f"L = {L}: recurrent after permutation in {'S_0' if name == 'shuf_S0' else 'the shifted mask'}",
+                         f"{recurrent:.0f}%"))
         if reps:
             swap, shifted = ([divide(r["interv_area"][m, 1], r["interv_area"][m, 2]) for r in reps]
                              for m in (INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")))
@@ -582,17 +575,17 @@ def text_interventions(data):
 def text_mechanisms(data):
     rows = []
     for model in ("manna", "kms_dir"):
-        for L, reps in select(data.records(archive.MECHANISMS), model).items():
-            reps = list(reps.values())
+        by_L = select(data.records(archive.MECHANISMS), model)
+        for L in by_L if model == "manna" else (max(by_L),):
+            reps = list(by_L[L].values())
             rows.append((f"{model}, L = {L}: toppled sites with unchanged height", percent(
                 mean_std([100 * r["unchanged"][1] / r["unchanged"][0] for r in reps]), ".1f")))
-            if model == "kms_dir":
-                for label, field, k in (("cluster sites that are balanced", "cluster_sites", 1),
-                                        ("all sites that are balanced", "all_sites", 1),
-                                        ("most-toppled sites with H' > H", "top_site", 2),
-                                        ("all sites with H' > H", "all_sites", 2)):
-                    rows.append((f"{model}, L = {L}: {label}", percent(
-                        mean_std([100 * divide(r[field][k], r[field].sum()) for r in reps]), ".1f")))
+    for label, field, k in (("cluster sites that are balanced", "cluster_sites", 1),
+                            ("all sites that are balanced", "all_sites", 1),
+                            ("most-toppled sites with H' > H", "top_site", 2),
+                            ("all sites with H' > H", "all_sites", 2)):
+        rows.append((f"kms_dir, L = {L}: {label}", percent(
+            mean_std([100 * divide(r[field][k], r[field].sum()) for r in reps]), ".1f")))
     return rows
 
 
