@@ -383,7 +383,8 @@ def text_scaling(data):
             (f"{model}: largest |<nu_i0> / G - 1|, all L",
              f"{100 * max(abs(v / stats.dirichlet_green_core(k) - 1) for k, v in nu.items()):.2f}%"),
             (f"{model}: largest mean half-run height drift", f"{max(drift):.4f}"),
-            (f"{model}: p_trig", fmt(mean_std(s[:, 1] / s[:, 0]))),
+            *((f"{model}: p_trig, L = {k}", fmt(mean_std([x[1] / x[0] for x in by_L[k].values()])))
+              for k in sorted({1024, L} & by_L.keys())),
             (f"{model}: P(q > 1)", percent(mean_std(100 * s[:, 17] / s[:, 1]), ".1f")),
             (f"{model}: <A | q = 1>", fmt(mean_std(s[:, 15] / s[:, 14]), ",.0f")),
             (f"{model}: <A | q > 1>", fmt(mean_std(divide(s[:, 18], s[:, 17])), ",.0f")),
@@ -456,7 +457,9 @@ def text_distance(data):
     by_L = select(data.records(archive.DISTANCE), "btw", "trig_dist")
     res = stats.distance_scaling(by_L)
     rows = [("beta_A, all triggers", fmt(res["overall"], ".2f"))]
-    rows += [(f"beta_A at {d}", fmt(res["bins"][i]["all"], ".2f")) for i, d in ((0, "d = 0"), (-1, "d > 16"))]
+    rows += [(f"beta_A at {d}{label}", fmt(res["bins"][i][key], ".2f"))
+             for key, label in (("all", ""), ("n2", ", n_3 = 2"), ("n3", ", n_3 = 3"))
+             for i, d in ((0, "d = 0"), (-1, "d > 16"))]
     for L in (min(by_L), max(by_L)):
         n = np.sum(list(by_L[L].values()), axis=0)[..., 0].sum(axis=1)
         rows.append((f"L = {L}: share of triggers at d = 0; d > 16", f"{100 * n[0] / n.sum():.1f}%; {100 * n[-1] / n.sum():.1f}%"))

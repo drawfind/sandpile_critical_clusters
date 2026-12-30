@@ -48,11 +48,16 @@ class ManuscriptTables(unittest.TestCase):
         """A sample of the numbers quoted in the text, at least one per ensemble."""
         got = {key: value for _, rows in analyze_tables.TABLES["text"](self.data)[1] for key, value in rows}
         for key, value in {
+            "btw: p_trig, L = 1024": "0.446 ± 0.001",
             "btw: P(q > 1)": "43.4 ± 0.2%",
             "manna: <A | q > 1>": "49,262 ± 1,017",
             "manna / percolation, s = 23–33; 34–49": "0.86; 0.82",
             "btw: P(q > 1), clusters / S_0 at n_3 = 1–3": "1.7–2.4",
             "beta_A at d > 16": "1.53 ± 0.01",
+            "beta_A at d = 0, n_3 = 2": "1.25 ± 0.05",
+            "beta_A at d > 16, n_3 = 2": "1.54 ± 0.02",
+            "beta_A at d = 0, n_3 = 3": "1.36 ± 0.06",
+            "beta_A at d > 16, n_3 = 3": "1.54 ± 0.05",
             "L = 128: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps": "4 of 5",
             "n_3 = 3, d = 1–2: N, C_2–C_4": "191–382",
             "<|W1| | q > 1> in C_lg": "32,361",
