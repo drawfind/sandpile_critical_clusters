@@ -25,8 +25,9 @@ sandpile/   rng.py       random number generators
             archive.py   .npz archives and parallel task runner
 scripts/    run_*.py     simulations
             analyze_tables.py, make_figures.py
-tests/      figures/      paper/ (LaTeX sources)
+tests/      unit tests and comparison with the manuscript tables
 data/       simulation output (.npz archives, not included)
+figures/    created by make_figures.py (not included)
 ```
 
 ## Installation
@@ -46,7 +47,7 @@ directories: Numba does not notice changes in imported modules.
 
 ## Tables and figures
 
-The simulation archives (`.npz`) behind the manuscript are not distributed with the code. Create them with the
+The simulation archives (`.npz`) are not distributed with the code. Create them with the
 commands under [Simulations from scratch](#simulations-from-scratch). The scripts below read them from
 `data/`, or from the directory given with `--data-dir`. All ensembles together take more than 90 core hours.
 
@@ -172,7 +173,7 @@ No other table or figure uses the test.
 
 The code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): it may be used, changed and
 shared for noncommercial purposes. Copies must include the license terms (or their URL) and the notice in
-[NOTICE](NOTICE). The license does not cover the manuscript in `paper/` or the images in `figures/`.
+[NOTICE](NOTICE).
 
 Required Notice: Copyright 2026 Heiko Hoffmann
 
