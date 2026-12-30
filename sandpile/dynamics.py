@@ -1,4 +1,4 @@
-"""Relaxation kernels, cluster tracking and the recording loops of all six ensembles.
+"""Relaxation kernels, cluster tracking and the recording loops of all ensembles.
 
 Relaxation.  `relax` adds one grain and topples in FIFO order, emptying each site in bulk
 (k = h // H topplings at once).  The single loop in `_topple` serves BTW, Manna and KMS.  It
@@ -1466,3 +1466,76 @@ def capture_snapshot(L, rule, warmup, max_search, min_host, min_area, max_area, 
 
     meta[1] = max_search
     return meta, out_cid, out_size, out_h, out_nu, out_rim
+
+
+# ---------------------------------------------------------------------------
+# Auxiliary runs: unchanged heights and repeated topplings
+# ---------------------------------------------------------------------------
+
+@njit(cache=True)
+def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H):
+    """Unchanged heights in avalanches, and the balance of cluster and most-toppled sites.
+
+    Sites are classed by what they receive when all neighbors topple once, compared with
+    what they release: 0 = less, 1 = the same, 2 = more.  Manna has no such classes; all its
+    bulk sites are in class 1 on average.
+
+    Returns (unchanged, top_site, cluster_sites, all_sites).
+    unchanged: toppled sites, and those with unchanged height, of core-triggered avalanches.
+    top_site[class]: core-triggered avalanches with A >= 100 by the class of the site with the
+      most topplings (the first to topple among equals).
+    cluster_sites, all_sites[class]: core sites in clusters and all core sites, summed over
+      `n_snapshots` snapshots.
+    """
+    stride = L + 2
+    lo, hi = core_bounds(L)
+    offsets = neighbor_offsets(L)
+    back = (1, 0, 3, 2)                          # opposite of each direction
+    site_class = np.ones(stride * stride, dtype=np.int64)
+    if rule == KMS:
+        for r in range(1, L + 1):
+            for c in range(1, L + 1):
+                u = r * stride + c
+                received = 0
+                for d in range(4):
+                    received += ws.w[u + offsets[d], back[d]]
+                site_class[u] = 1 + (received > H[u]) - (received < H[u])
+
+    unchanged = np.zeros(2, dtype=np.float64)
+    top_site = np.zeros(3, dtype=np.float64)
+    cluster_sites = np.zeros(3, dtype=np.float64)
+    all_sites = np.zeros(3, dtype=np.float64)
+    snap_steps = _snapshot_steps(warmup, steps, n_snapshots)
+    next_snap = 0
+    aval_id = 0
+    for step in range(1, warmup + steps + 1):
+        r0 = rand_int(rng, L) + 1
+        c0 = rand_int(rng, L) + 1
+        u0 = r0 * stride + c0
+        if h[u0] + 1 < H[u0]:
+            h[u0] += 1
+        else:
+            av = relax(rule, ws, h, offsets, u0)
+            aval_id += 1
+            _stamp_clusters(ws, h, av.area, aval_id)
+            if step > warmup and lo <= r0 <= hi and lo <= c0 <= hi:
+                top = -1
+                for i in range(av.area):
+                    u = ws.topp_list[i]
+                    unchanged[0] += 1.0
+                    if h[u] == ws.h_pre[u]:
+                        unchanged[1] += 1.0
+                    if top < 0 and ws.nu[u] == av.max_nu:
+                        top = u
+                if av.area >= 100:
+                    top_site[site_class[top]] += 1.0
+
+        while next_snap < len(snap_steps) and step == snap_steps[next_snap]:
+            for r in range(lo, hi + 1):
+                for c in range(lo, hi + 1):
+                    u = r * stride + c
+                    all_sites[site_class[u]] += 1.0
+                    if ws.label[u] > 0:
+                        cluster_sites[site_class[u]] += 1.0
+            next_snap += 1
+    return unchanged, top_site, cluster_sites, all_sites

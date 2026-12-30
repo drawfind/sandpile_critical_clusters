@@ -17,6 +17,7 @@ import make_figures
 import run_distance
 import run_first_wave
 import run_kms
+import run_mechanisms
 import run_mosaic
 import run_rim_nulls
 import run_scaling
@@ -50,6 +51,7 @@ class Runners(unittest.TestCase):
             (run_rim_nulls, archive.RIM_BTW, "btw"),
             (run_kms, archive.KMS, "kms_undir"),
             (run_kms, archive.KMS, "kms_dir"),
+            (run_mechanisms, archive.MECHANISMS, "kms_dir"),
         ):
             call(runner, "--data-dir", self.tmp, "--L", 128, "--reps", 1, "--workers", 1, "--models", model)
             got = archive.load_archive(self.tmp / name)
@@ -65,7 +67,7 @@ class Runners(unittest.TestCase):
         """Short runs of all ensembles, then every table and figure from the new archives."""
         data = self.tmp / "data"
         common = ["--data-dir", data, "--L", 24, 32, "--steps", 3000, "--warmup", 500, "--workers", 2]
-        for runner in (run_scaling, run_static_csd, run_rim_nulls, run_distance, run_first_wave, run_kms):
+        for runner in (run_scaling, run_static_csd, run_rim_nulls, run_distance, run_first_wave, run_kms, run_mechanisms):
             call(runner, *common, "--reps", 2)
         call(run_mosaic, *common)
         call(run_snapshots, "--data-dir", data, "--L", 64, "--warmup", 2000)

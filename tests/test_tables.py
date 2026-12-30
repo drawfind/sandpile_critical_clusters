@@ -59,6 +59,10 @@ class ManuscriptTables(unittest.TestCase):
             "kms_undir: D_c": "1.873 ± 0.072",
             "btw: |A n C| / |C|, A and |C| >= 0.01 N, all L": "52–57%",
             "btw: |A n C_host| / |A|; / |C_host|": "43.6%; 85.7%",
+            "btw: tau_c by decade, s = 10–10^5": "1.56 ± 0.01; 1.65 ± 0.01; 1.79 ± 0.03; 1.87 ± 0.05",
+            "kms_dir: runs with rim OR > 1": "25 of 25",
+            "kms_dir, L = 512: cluster sites that are balanced": "12.9 ± 0.2%",
+            "manna, L = 512: toppled sites with unchanged height": "31.2 ± 0.0%",
         }.items():
             with self.subTest(quantity=key):
                 self.assertEqual(got[key], value)

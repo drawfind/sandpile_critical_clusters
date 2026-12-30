@@ -315,6 +315,44 @@ def divide(a, b, min_count=1):
     return np.divide(a, b, out=np.full(np.broadcast(a, b).shape, np.nan), where=b >= min_count)
 
 
+def local_slopes(edges, reps):
+    """Slopes -d ln P(s) / d ln s of replicate cluster-size histograms, one per decade."""
+    return "; ".join(fmt(mean_std([stats.fit_powerlaw_tau(edges, r["csd_counts"], lo, 10 * lo)[0] for r in reps]), ".2f")
+                     for lo in (10, 100, 1_000, 10_000))
+
+
+def percolation_ratio(edges, reps, seed, s_max):
+    """Cluster-size density over that of site percolation at the same occupation, for s <= s_max.
+
+    Returns {bin center: ratio}; empty if there is no percolation reference.
+    """
+    centers, widths = stats.bin_centers_and_widths(edges)
+    p = np.mean([1.0 - r["snap_stats"][6] / r["snap_stats"][0] for r in reps])
+    density = np.mean([r["csd_counts"] / (np.sum(r["csd_counts"]) * widths) for r in reps], axis=0)
+    x, y = stats.site_percolation_csd(p, edges, seed)
+    if x is None:
+        return {}
+    return {v: density[np.argmin(np.abs(centers - v))] / d for v, d in zip(x, y) if v <= s_max}
+
+
+def matched_odds_ratio(reps, field):
+    """(mean, Std) of the odds ratio of q > 1, small/mid clusters against S_0, at matched neighbor count."""
+    out = []
+    for r in reps:
+        s0, c = r[field][0], r[field][1]
+        ok = (s0[:, 0] > 0) & (c[:, 0] > 0)
+        s0, c = s0[ok], c[ok]
+        out.append(stats.mantel_haenszel_or(c[:, 1], c[:, 0] - c[:, 1], s0[:, 1], s0[:, 0] - s0[:, 1]))
+    return mean_std(out)
+
+
+def topplings_per_site(reps):
+    """Pooled <S>/<A> of the avalanches with 100 <= A < 300."""
+    b = int(np.searchsorted(stats.COARSE_AREA_EDGES, 100))
+    t = np.sum([r["coarse_a"] for r in reps], axis=0)[b]
+    return f"{divide(t[2], t[1]):.2f}"
+
+
 def text_scaling(data):
     rows, last, exponents = [], {}, {}
     edges = data.shared(archive.SCALING)["fine_area_edges"]
@@ -344,6 +382,8 @@ def text_scaling(data):
             (f"{model}: <max nu / q>, A >= 100", fmt(mean_std(divide(s[:, 12], s[:, 10])), ".2f")),
             (f"{model}: tau_a on [100, 0.05 N]", fmt(mean_std(tau))),
             (f"{model}: beta_A", fmt(mean_std(exponents[model]))),
+            (f"{model}: <S>/<A> at A = 100–300",
+             topplings_per_site(select(data.records(archive.SCALING), model)[L].values())),
             (f"{model}: D_s", fmt(exponent(ratio(by_L, 22, 2)))),
             (f"{model}: alpha, L >= 1024", fmt(mean_std(steep))),
         ]
@@ -360,20 +400,21 @@ def text_scaling(data):
 
 def text_static(data):
     records, edges = data.records(archive.STATIC_CSD), data.shared(archive.STATIC_CSD)["csd_edges"]
-    centers, widths = stats.bin_centers_and_widths(edges)
     btw, manna = select(records, "btw"), select(records, "manna")
     L = max(btw)
     rows = [(f"btw: tau_c on [{lo}, {hi} N]", fmt(mean_std(
         [stats.fit_powerlaw_tau(edges, r["csd_counts"], lo, hi * L * L)[0] for r in btw[L].values()])))
         for lo, hi in ((10, 0.01), (50, 0.02))]
     p = np.mean([1.0 - r["snap_stats"][6] / r["snap_stats"][0] for r in manna[L].values()])
-    density = np.mean([r["csd_counts"] / (np.sum(r["csd_counts"]) * widths) for r in manna[L].values()], axis=0)
-    x, y = stats.site_percolation_csd(p, edges, 202699)
-    rows.append(("manna: cluster-site density p", f"{p:.3f}"))
-    if x is not None:
-        near = [int(np.argmin(np.abs(centers - v))) for v in x]
-        rows.append(("manna / percolation, s = 1–41", span([density[i] / d for i, d, v in zip(near, y, x) if v < 45])))
-    return rows
+    ratio_s = percolation_ratio(edges, list(manna[L].values()), 202699, 45)
+    return rows + [
+        ("btw: tau_c by decade, s = 10–10^5", local_slopes(edges, btw[L].values())),
+        ("largest cluster in any snapshot: btw; manna, all L", "; ".join(
+            f"{max(r['snap_stats'][5] for reps in by_L.values() for r in reps.values()):,.0f}" for by_L in (btw, manna))),
+        ("manna: cluster-site density p", f"{p:.3f}"),
+        ("manna / percolation, s = 1–41", span(list(ratio_s.values()))),
+        ("manna / percolation, s = 1–10", span([v for s, v in ratio_s.items() if s <= 10])),
+    ]
 
 
 def text_rims(data):
@@ -397,7 +438,9 @@ def text_rims(data):
             rows += [("btw: P(q > 1), clusters / S_0 at n_3 = 1–3", span(divide(P[1:], P[0], 1e-9)[:, 1:4], ".1f")),
                      ("btw: <A>, C_lg / S_0 at n_3 = 1–3", span((A[2] / A[0])[1:4], ".1f"))]
         else:
-            rows.append(("manna: <A> by trigger category", span(divide(t[..., 2].sum(1), n.sum(1)), ",.0f")))
+            rows += [("manna: <A> by trigger category", span(divide(t[..., 2].sum(1), n.sum(1)), ",.0f")),
+                     ("manna: odds ratio of q > 1, C_sm / S_0 at matched n_3, each L", "; ".join(
+                         fmt(matched_odds_ratio(reps.values(), "trig_n3"), ".2f") for reps in by_L.values()))]
     return rows
 
 
@@ -448,6 +491,8 @@ def text_kms(data):
         core = {k: mean_std([r["snap_stats"][7] / r["snap_stats"][0] for r in v.values()]) for k, v in by_L.items()}
         spread = {k: {r: d["snap_stats"][3] / max(d["snap_stats"][2], 1) for r, d in v.items()} for k, v in by_L.items()}
         nulls = [stats.summarize_nulls([(r["base_slnc"], r["rimt_slnc"]) for r in v.values()]) for v in by_L.values()]
+        drift = [mean_std([d["scalars"][22] / d["scalars"][21] - d["scalars"][20] / d["scalars"][19] for d in v.values()])[0]
+                 for v in by_L.values()]
         t = pooled(by_L[L], "trig_nc")
         P, A = divide(t[..., 1], t[..., 0]), divide(t[..., 2], t[..., 0])
         rows += [
@@ -464,12 +509,23 @@ def text_kms(data):
             (f"{model}: E_rim; OR; coverage in %, all L", "; ".join(
                 (span([r.E_rim[0] for r in nulls]), span([r.or_mh[0] for r in nulls]),
                  span([r.coverage[0] for r in nulls], ".1f")))),
+            (f"{model}: largest mean half-run drift of <h/H>", f"{np.max(np.abs(drift)):.4f}"),
+            (f"{model}: <S>/<A> at A = 100–300", topplings_per_site(reps)),
             (f"{model}: P(q > 1) at n_crit = 4, S_0; C_sm", f"{100 * P[0, 4]:.1f}%; {100 * P[1, 4]:.1f}%"),
             (f"{model}: <A> on S_0; C_sm", "; ".join(f"{a:,.0f}" for a in divide(t[:2, :, 2].sum(1), t[:2, :, 0].sum(1)))),
         ]
         if model == "kms_undir":             # the directed model has no power-law clusters
             tau = [stats.fit_powerlaw_tau(edges, r["csd_counts"], 10, 0.01 * L * L)[0] for r in reps]
-            rows += [(f"{model}: tau_c on [10, 0.01 N]", fmt(mean_std(tau))), (f"{model}: D_c", fmt(exponent(spread)))]
+            rows += [(f"{model}: tau_c on [10, 0.01 N]", fmt(mean_std(tau))), (f"{model}: D_c", fmt(exponent(spread))),
+                     (f"{model}: tau_c by decade, s = 10–10^5", local_slopes(edges, reps))]
+        else:
+            single = [stats.eval_conditioned_null(r["base_slnc"], r["rimt_slnc"]).or_mh for v in by_L.values() for r in v.values()]
+            rows += [
+                (f"{model}: odds ratio of q > 1, C_sm / S_0 at matched n_crit, each L", "; ".join(
+                    fmt(matched_odds_ratio(v.values(), "trig_nc"), ".2f") for v in by_L.values())),
+                (f"{model}: runs with rim OR > 1", f"{np.sum(np.array(single) > 1)} of {len(single)}"),
+                (f"{model} / percolation, s = 1–10", span(list(percolation_ratio(edges, reps, 98765, 10).values()))),
+            ]
         for i, name in ((1, "C_sm"), (2, "C_lg")):
             rows += [(f"{model}: {label}, {name} / S_0 at n_crit = 1–3", span(divide(x[i], x[0], 1e-9)[1:4], ".1f"))
                      for label, x in (("P(q > 1)", P), ("<A>", A)) if np.any(np.isfinite(x[i]))]
@@ -492,11 +548,16 @@ def text_snapshots(data):
         host = (z["cid_pre"] == z["init_cid"]) & (z["init_cid"] > 0)
         s0, core = size == 0, slice(L // 4, 3 * L // 4)
         rim = np.sum(z["rim_mask"].astype(bool) & s0) / np.sum(z["rim_mask"])
+        # S_0 share expected from the rim heights and the S_0 fraction of core sites at each height
+        on_rim, h = z["rim_mask"].astype(bool), z["x_pre"]
+        chance = sum(np.sum(on_rim & (h == k)) * np.mean(s0[core, core][h[core, core] == k])
+                     for k in range(4) if np.any(on_rim & (h == k))) / np.sum(on_rim)
         rows += [(f"{model}: L; |C_host|; |A|; q", f"{L}; {int(z['s_init']):,}; {int(z['area']):,}; {int(z['q_root'])}"),
                  (f"{model}: largest cluster", f"{size.max():,}"),
                  (f"{model}: |A n C_host| / |A|; / |C_host|",
                   f"{100 * np.sum(toppled & host) / np.sum(toppled):.1f}%; {100 * np.sum(toppled & host) / max(np.sum(host), 1):.1f}%"),
-                 (f"{model}: S_0 share of the rim; ratio to the core", f"{100 * rim:.1f}%; {rim / np.mean(s0[core, core]):.2f}")]
+                 (f"{model}: S_0 share of the rim; ratio to the core", f"{100 * rim:.1f}%; {rim / np.mean(s0[core, core]):.2f}"),
+                 (f"{model}: S_0 share of the rim over height-matched chance", f"{rim / chance:.2f}")]
     return rows
 
 
@@ -510,6 +571,28 @@ def text_interventions(data):
             recurrent = 100 * np.mean([r["interv_diag"][m, 1] / r["interv_diag"][m, 0] for r in reps])
             rows.append((f"L = {L}: A/A_ctrl, permutation in {'S_0' if name == 'shuf_S0' else 'shifted mask'}; recurrent",
                          f"{fmt(mean_std(A), '.2f')}; {recurrent:.0f}%"))
+        if reps:
+            swap, shifted = ([divide(r["interv_area"][m, 1], r["interv_area"][m, 2]) for r in reps]
+                             for m in (INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")))
+            rows.append((f"L = {L}: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps",
+                         f"{np.sum(np.array(swap) > np.array(shifted))} of {len(reps)}"))
+    return rows
+
+
+def text_mechanisms(data):
+    rows = []
+    for model in ("manna", "kms_dir"):
+        for L, reps in select(data.records(archive.MECHANISMS), model).items():
+            reps = list(reps.values())
+            rows.append((f"{model}, L = {L}: toppled sites with unchanged height", percent(
+                mean_std([100 * r["unchanged"][1] / r["unchanged"][0] for r in reps]), ".1f")))
+            if model == "kms_dir":
+                for label, field, k in (("cluster sites that are balanced", "cluster_sites", 1),
+                                        ("all sites that are balanced", "all_sites", 1),
+                                        ("most-toppled sites with H' > H", "top_site", 2),
+                                        ("all sites with H' > H", "all_sites", 2)):
+                    rows.append((f"{model}, L = {L}: {label}", percent(
+                        mean_std([100 * divide(r[field][k], r[field].sum()) for r in reps]), ".1f")))
     return rows
 
 
@@ -517,7 +600,8 @@ TEXT = {"Scaling (ensemble 1)": text_scaling, "Static clusters (ensemble 2)": te
         "Rims and triggers (ensemble 3)": text_rims, "Distance to S_0 (ensemble 3)": text_distance,
         "Unconstrained S_0 permutations (ensemble 3)": text_interventions,
         "Host size, distance and first waves (ensemble 4)": text_first_wave, "KMS (ensemble 5)": text_kms,
-        "Mosaic (ensemble 6)": text_mosaic, "Snapshots (ensemble 6)": text_snapshots}
+        "Mosaic (ensemble 6)": text_mosaic, "Snapshots (ensemble 6)": text_snapshots,
+        "Mechanisms (auxiliary runs)": text_mechanisms}
 
 
 def table_text(data):

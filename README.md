@@ -122,6 +122,9 @@ python scripts/run_kms.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps
 python scripts/run_mosaic.py --data-dir data_fresh --L 128 256 512 1024 2048 --steps 300000 --blocks 20
 python scripts/run_snapshots.py --data-dir data_fresh --L 1024 --warmup 204800
 
+# Auxiliary runs: unchanged heights and local balance in Manna and directed KMS (mechanism_checks.npz)
+python scripts/run_mechanisms.py --data-dir data_fresh --L 128 256 512 --reps 5 --steps 50000
+
 python scripts/analyze_tables.py --data-dir data_fresh
 python scripts/make_figures.py --data-dir data_fresh --out-dir figures_fresh
 ```
@@ -142,6 +145,7 @@ hours for the whole ensemble, as recorded in the manuscript runs:
 | `run_first_wave.py` | 0.2 (L = 1024) | 1 |
 | `run_kms.py` | 1.9 (undirected), 2.1–2.6 (directed) | 25 |
 | `run_mosaic.py`, `run_snapshots.py` | not recorded | not recorded |
+| `run_mechanisms.py` | 1 minute (L = 512) | 0.1 |
 
 **Memory.** About 0.5 GB per process at L = 2048. `--workers` sets the number of processes and
 defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
@@ -154,7 +158,7 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
   L = 128 replicates) are skipped when the archives are not in `data/`. All other tests run without them.
 - The manuscript's archives also hold statistics that the article does not use. The runners no longer record them;
   the scripts read both versions.
-- Ensembles 1–5 use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
+- Ensembles 1–5 and the auxiliary runs use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
   xorshift128+.
 - The manuscript's Manna runs of Ensemble 6 (`realspace_ensemble`, `manna_snapshot_L1024`) can be reproduced only
   statistically: the original program dropped unused random bits at intervals that depended on
