@@ -4,8 +4,11 @@ __pycache__/
 .venv/
 .DS_Store
 *.npz
+!/data/*.npz
+*.tmp.npz
 *.npz.lock
 data_fresh/
+data_trial/
 figures_fresh/
 paper/
 figures/

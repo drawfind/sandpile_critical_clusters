@@ -1,6 +1,6 @@
 # Persistent critical clusters in two-dimensional sandpiles
 
-Simulation and analysis code for
+Simulation code, analysis code and simulation data for
 
 > H. Hoffmann, *Persistent critical clusters, toppling balance, and avalanche scaling in
 > two-dimensional sandpiles* (submitted to Physical Review E).
@@ -26,7 +26,7 @@ sandpile/   rng.py       random number generators
 scripts/    run_*.py     simulations
             analyze_tables.py, make_figures.py
 tests/      unit tests and comparison with the manuscript tables
-data/       simulation output (.npz archives, not included)
+data/       simulation output of the manuscript (.npz archives, 3.5 MB)
 figures/    created by make_figures.py (not included)
 ```
 
@@ -47,9 +47,8 @@ directories: Numba does not notice changes in imported modules.
 
 ## Tables and figures
 
-The simulation archives (`.npz`) are not distributed with the code. Create them with the
-commands under [Simulations from scratch](#simulations-from-scratch). The scripts below read them from
-`data/`, or from the directory given with `--data-dir`. All ensembles together take more than 90 core hours.
+The scripts below read the manuscript's simulation archives (`.npz`) from `data/`, or from the directory given with
+`--data-dir`. Nothing has to be simulated. [data/README.md](data/README.md) describes the files.
 
 ```bash
 python scripts/analyze_tables.py        # all tables, and most numbers quoted in the text
@@ -96,6 +95,9 @@ but no table lists.
 
 ## Simulations from scratch
 
+All ensembles together take more than 90 core hours. The commands write to `data_fresh/`, because the runners' default
+directory is `data/`, which holds the manuscript's archives.
+
 The defaults are the manuscript settings (Sec. III A). They are written out here for reference:
 five replicates, L = 128–2048, warmup max(50 000, 200 L).
 
@@ -131,7 +133,7 @@ python scripts/make_figures.py --data-dir data_fresh --out-dir figures_fresh
 
 Finished runs are saved immediately. Repeating a command resumes it, and existing records are
 kept unless `--overwrite` is given. For a quick trial use, for example,
-`--L 64 128 --reps 2 --steps 20000`.
+`--data-dir data_trial --L 64 128 --reps 2 --steps 20000`.
 
 **Runtime.** Hours per run at L = 2048 (Apple silicon laptop, several runs in parallel), and core
 hours for the whole ensemble, as recorded in the manuscript runs:
@@ -155,7 +157,7 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
 - Seeds are fixed by model, L and replicate, so a partial run (say `--L 128`) gives the same records as
   the full grid.
 - Tests that compare with the manuscript's archives (every table cell, and bitwise equality of rerun
-  L = 128 replicates) are skipped when the archives are not in `data/`. All other tests run without them.
+  L = 128 replicates) use the archives in `data/` and are skipped if these are missing.
 - The manuscript's archives also hold statistics that the article does not use. The runners no longer record them;
   the scripts read both versions.
 - Ensembles 1–5 and the auxiliary runs use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
@@ -166,6 +168,9 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
   than Fig. 2.
 
 ## License and citation
+
+The data files in `data/` are licensed under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); see [data/README.md](data/README.md).
 
 The code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): it may be used, changed and
 shared for noncommercial purposes. Copies must include the license terms (or their URL) and the notice in
