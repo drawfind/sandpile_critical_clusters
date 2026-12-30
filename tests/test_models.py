@@ -125,7 +125,7 @@ class Recurrence(unittest.TestCase):
             self.assertTrue(init.check_recurrent(32, init.sample_btw_recurrent(32, rng)))
             w, H = init.build_kms_matrix(32, 4, False, rng)
             h = init.sample_kms_undir_recurrent(32, w, H, rng)
-            self.assertTrue(init.check_recurrent_weighted(32, h, w, H))
+            self.assertTrue(init.check_recurrent_weighted(32, h, w))
 
     def test_kms_balance(self):
         """Weights out of a site add up to H; weights into it only in the undirected model."""

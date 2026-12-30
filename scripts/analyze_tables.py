@@ -559,12 +559,10 @@ def text_interventions(data):
     rows = []
     for L, reps in select(data.records(archive.RIM_BTW), "btw").items():
         reps = [r for r in reps.values() if r.get("interv_diag", np.zeros((1, 1)))[0, 0] > 0]
-        for name in ("shuf_S0", "shuf_S0_shift") if reps else ():
-            m = INTERV_NAMES.index(name)
-            recurrent = 100 * np.mean([r["interv_diag"][m, 1] / r["interv_diag"][m, 0] for r in reps])
-            rows.append((f"L = {L}: recurrent after permutation in {'S_0' if name == 'shuf_S0' else 'the shifted mask'}",
-                         f"{recurrent:.0f}%"))
         if reps:
+            m = INTERV_NAMES.index("shuf_S0")
+            recurrent = 100 * np.mean([r["interv_diag"][m, 1] / r["interv_diag"][m, 0] for r in reps])
+            rows.append((f"L = {L}: recurrent after permutation in S_0", f"{recurrent:.0f}%"))
             swap, shifted = ([divide(r["interv_area"][m, 1], r["interv_area"][m, 2]) for r in reps]
                              for m in (INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")))
             rows.append((f"L = {L}: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps",

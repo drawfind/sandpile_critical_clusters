@@ -14,7 +14,6 @@ keeps explicit cluster ids and sizes instead (`_update_mosaic`).
 Every kernel consumes random numbers in the order used for the archived data.
 """
 
-import math
 from collections import namedtuple
 
 import numpy as np

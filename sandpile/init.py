@@ -343,7 +343,7 @@ def check_recurrent(L, h):
 
 
 @njit(cache=True)
-def check_recurrent_weighted(L, h, w, H):
+def check_recurrent_weighted(L, h, w):
     """Burning test for a symmetric weighted toppling matrix (undirected KMS)."""
     offsets = neighbor_offsets(L)
     stride = L + 2
