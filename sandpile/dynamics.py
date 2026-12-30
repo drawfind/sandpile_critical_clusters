@@ -1472,19 +1472,23 @@ def capture_snapshot(L, rule, warmup, max_search, min_host, min_area, max_area, 
 # ---------------------------------------------------------------------------
 
 @njit(cache=True)
-def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H):
-    """Unchanged heights in avalanches, and the balance of cluster and most-toppled sites.
+def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H, csd_edges):
+    """Unchanged heights in avalanches, balance of cluster and most-toppled sites, merged clusters.
 
     Sites are classed by what they receive when all neighbors topple once, compared with
     what they release: 0 = less, 1 = the same, 2 = more.  Manna has no such classes; all its
     bulk sites are in class 1 on average.
 
-    Returns (unchanged, top_site, cluster_sites, all_sites).
+    Returns (unchanged, top_site, cluster_sites, all_sites, csd_counts, csd_merged, snap_stats).
     unchanged: toppled sites, and those with unchanged height, of core-triggered avalanches.
     top_site[class]: core-triggered avalanches with A >= 100 by the class of the site with the
       most topplings (the first to topple among equals).
     cluster_sites, all_sites[class]: core sites in clusters and all core sites, summed over
       `n_snapshots` snapshots.
+    csd_counts, csd_merged: cluster-size histograms of the same snapshots (whole lattice), with
+      clusters as tracked, and with touching clusters of different avalanches merged.  These
+      occur only in Manna, where a neighbor of an avalanche may receive no grain.
+    snap_stats: see `_add_cluster_snapshot`, for the tracked clusters.
     """
     stride = L + 2
     lo, hi = core_bounds(L)
@@ -1504,6 +1508,9 @@ def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H):
     top_site = np.zeros(3, dtype=np.float64)
     cluster_sites = np.zeros(3, dtype=np.float64)
     all_sites = np.zeros(3, dtype=np.float64)
+    csd_counts = np.zeros(len(csd_edges) - 1, dtype=np.float64)
+    csd_merged = np.zeros(len(csd_edges) - 1, dtype=np.float64)
+    snap_stats = np.zeros(8, dtype=np.float64)
     snap_steps = _snapshot_steps(warmup, steps, n_snapshots)
     next_snap = 0
     aval_id = 0
@@ -1536,5 +1543,12 @@ def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H):
                     all_sites[site_class[u]] += 1.0
                     if ws.label[u] > 0:
                         cluster_sites[site_class[u]] += 1.0
+            _add_cluster_snapshot(ws, L, csd_edges, csd_counts, snap_stats)
+            tracked = ws.label.copy()
+            for u in range(len(tracked)):
+                ws.label[u] = 1 if tracked[u] > 0 else 0
+            _add_cluster_snapshot(ws, L, csd_edges, csd_merged, np.zeros(8, dtype=np.float64))
+            for u in range(len(tracked)):
+                ws.label[u] = tracked[u]
             next_snap += 1
-    return unchanged, top_site, cluster_sites, all_sites
+    return unchanged, top_site, cluster_sites, all_sites, csd_counts, csd_merged, snap_stats

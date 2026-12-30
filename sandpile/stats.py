@@ -246,10 +246,10 @@ def mosaic_rim_obs_and_null_stats(blk_drop_hs, blk_rim_hs):
 # Site percolation reference
 # ---------------------------------------------------------------------------
 
-def site_percolation_csd(p_occ, edges, seed, L_perc=1024, n_samples=20):
+def site_percolation_csd(p_occ, edges, seed, L_perc=1024, n_samples=400):
     """Cluster-size density of 4-connected site percolation at occupation `p_occ` < p_c.
 
-    Returns (centers, density) for bins with at least three clusters, or (None, None) if
+    Returns (centers, density) for bins with at least ten clusters, or (None, None) if
     `p_occ` is out of range or no cluster was found.
     """
     if not 0.0 < p_occ < 0.59:           # p_c = 0.5927
@@ -266,7 +266,7 @@ def site_percolation_csd(p_occ, edges, seed, L_perc=1024, n_samples=20):
     if n_clusters == 0:
         return None, None
     centers, widths = bin_centers_and_widths(edges)
-    ok = counts >= 3
+    ok = counts >= 10
     return centers[ok], counts[ok] / (float(n_clusters) * widths[ok])
 
 

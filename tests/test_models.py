@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 import tests  # noqa: F401  (sets the import path)
+import run_mechanisms
 from sandpile import dynamics as dyn
 from sandpile import init, stats
 from sandpile.rng import rand_int, seed_xoshiro
@@ -96,6 +97,18 @@ class Relaxation(unittest.TestCase):
         h = init.sample_btw_recurrent(64, rng)
         s = dyn.run_scaling(64, dyn.BTW, 0, 200_000, rng, h, stats.COARSE_AREA_EDGES, stats.FINE_AREA_EDGES)[0]
         self.assertLess(abs(s[4] / s[0] / stats.dirichlet_green_core(64) - 1.0), 0.05)
+
+
+class TouchingClusters(unittest.TestCase):
+    def test_only_manna_clusters_touch(self):
+        """An avalanche's rim separates new clusters from old ones, except in Manna."""
+        for model in ("kms_dir", "manna"):
+            r = run_mechanisms.simulate({"model": model, "L": 48, "warmup": 5_000, "steps": 5_000, "n_snapshots": 10, "seed": 7})
+            tracked, merged = r["csd_counts"].sum(), r["csd_merged"].sum()
+            if model == "manna":
+                self.assertLess(merged, tracked)
+            else:
+                np.testing.assert_array_equal(r["csd_merged"], r["csd_counts"])
 
 
 def lattice(heights):

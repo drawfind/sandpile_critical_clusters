@@ -124,7 +124,8 @@ python scripts/run_kms.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps
 python scripts/run_mosaic.py --data-dir data_fresh --L 128 256 512 1024 2048 --steps 300000 --blocks 20
 python scripts/run_snapshots.py --data-dir data_fresh --L 1024 --warmup 204800
 
-# Auxiliary runs: unchanged heights and local balance in Manna and directed KMS (mechanism_checks.npz)
+# Auxiliary runs: unchanged heights, local balance and merged clusters in Manna and directed KMS
+# (mechanism_checks.npz)
 python scripts/run_mechanisms.py --data-dir data_fresh --L 128 256 512 --reps 5 --steps 50000
 
 python scripts/analyze_tables.py --data-dir data_fresh

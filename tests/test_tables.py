@@ -50,7 +50,7 @@ class ManuscriptTables(unittest.TestCase):
         for key, value in {
             "btw: P(q > 1)": "43.4 ± 0.2%",
             "manna: <A | q > 1>": "49,262 ± 1,017",
-            "manna / percolation, s = 1–41": "0.86–1.01",
+            "manna / percolation, s = 23–33; 34–49": "0.86; 0.82",
             "btw: P(q > 1), clusters / S_0 at n_3 = 1–3": "1.7–2.4",
             "beta_A at d > 16": "1.53 ± 0.01",
             "L = 128: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps": "4 of 5",
@@ -64,6 +64,8 @@ class ManuscriptTables(unittest.TestCase):
             "kms_undir / kms_dir: <A>": "4.4",
             "kms_dir: runs with rim OR > 1": "25 of 25",
             "kms_dir, L = 512: cluster sites that are balanced": "12.9 ± 0.2%",
+            "manna, L = 512, touching clusters merged: ratio to percolation, s = 1–10": "0.97–1.00",
+            "manna, L = 512: clusters lost by merging": "1.9%",
             "manna, L = 512: toppled sites with unchanged height": "31.2 ± 0.0%",
         }.items():
             with self.subTest(quantity=key):

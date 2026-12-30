@@ -333,15 +333,15 @@ def local_slopes(edges, reps):
                      for lo in (10, 10_000))
 
 
-def percolation_ratio(edges, reps, seed, s_max):
+def percolation_ratio(edges, reps, seed, s_max, field="csd_counts", L_perc=1024):
     """Cluster-size density over that of site percolation at the same occupation, for s <= s_max.
 
     Returns {bin center: ratio}; empty if there is no percolation reference.
     """
     centers, widths = stats.bin_centers_and_widths(edges)
     p = np.mean([1.0 - r["snap_stats"][6] / r["snap_stats"][0] for r in reps])
-    density = np.mean([r["csd_counts"] / (np.sum(r["csd_counts"]) * widths) for r in reps], axis=0)
-    x, y = stats.site_percolation_csd(p, edges, seed)
+    density = np.mean([r[field] / (np.sum(r[field]) * widths) for r in reps], axis=0)
+    x, y = stats.site_percolation_csd(p, edges, seed, L_perc)
     if x is None:
         return {}
     return {v: density[np.argmin(np.abs(centers - v))] / d for v, d in zip(x, y) if v <= s_max}
@@ -421,7 +421,7 @@ def text_static(data):
         ("largest cluster in any snapshot: btw; manna, all L", "; ".join(
             f"{max(r['snap_stats'][5] for reps in by_L.values() for r in reps.values()):,.0f}" for by_L in (btw, manna))),
         ("manna: cluster-site density p", f"{p:.3f}"),
-        ("manna / percolation, s = 1–41", span(list(ratio_s.values()))),
+        ("manna / percolation, s = 23–33; 34–49", "; ".join(f"{v:.2f}" for s, v in ratio_s.items() if s > 23)),
         ("manna / percolation, s = 1–10", span([v for s, v in ratio_s.items() if s <= 10])),
     ]
 
@@ -578,6 +578,19 @@ def text_mechanisms(data):
             reps = list(by_L[L].values())
             rows.append((f"{model}, L = {L}: toppled sites with unchanged height", percent(
                 mean_std([100 * r["unchanged"][1] / r["unchanged"][0] for r in reps]), ".1f")))
+    # Tracked clusters of different avalanches may touch in Manna; merging them gives the clusters of all C sites.
+    edges, manna = data.shared(archive.MECHANISMS)["csd_edges"], select(data.records(archive.MECHANISMS), "manna")
+    M = max(manna)
+    manna = list(manna[M].values())
+    for label, field in (("clusters as tracked", "csd_counts"), ("touching clusters merged", "csd_merged")):
+        ratio_s = percolation_ratio(edges, manna, 202670, 10, field, M)
+        rows.append((f"manna, L = {M}, {label}: ratio to percolation, s = 1–10", span(list(ratio_s.values()))))
+    tracked, merged = (np.sum([r[field] for r in manna], axis=0) for field in ("csd_counts", "csd_merged"))
+    kept = np.sum(merged) / np.sum(tracked)
+    large = (edges[:-1] > 10) & (edges[:-1] < 50)
+    rows += [(f"manna, L = {M}: clusters lost by merging", f"{100 * (1 - kept):.1f}%"),
+             (f"manna, L = {M}: increase of P(s) by merging, s = 11–49",
+              span(100 * (divide(merged, tracked)[large] / kept - 1), ".0f") + "%")]
     for label, field, k in (("cluster sites that are balanced", "cluster_sites", 1),
                             ("all sites that are balanced", "all_sites", 1),
                             ("most-toppled sites with H' > H", "top_site", 2),
