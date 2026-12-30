@@ -178,8 +178,8 @@ def _topple(rule, ws, h, offsets, u0, frozen, area, S, q, max_nu, n_seen):
             k = h[u] // H[u]
             h[u] -= k * H[u]
         else:
-            k = h[u] >> 2                        # h // 4 and h % 4
-            h[u] &= 3
+            k = h[u] >> 2                        # h // 4: number of topplings
+            h[u] &= 3                            # h % 4: grains that remain
         if k == 0:
             continue
 
