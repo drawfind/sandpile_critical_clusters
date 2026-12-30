@@ -1,0 +1,11 @@
+__pycache__/
+*.nbi
+*.nbc
+.venv/
+.DS_Store
+*.npz
+*.npz.lock
+data_fresh/
+figures_fresh/
+paper/
+figures/
