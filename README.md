@@ -128,7 +128,7 @@ python scripts/run_snapshots.py --data-dir data_fresh --L 1024 --warmup 204800
 python scripts/run_mechanisms.py --data-dir data_fresh --L 128 256 512 --reps 5 --steps 50000
 
 python scripts/analyze_tables.py --data-dir data_fresh
-python scripts/make_figures.py --data-dir data_fresh --out-dir figures_fresh
+python scripts/make_figures.py --data-dir data_fresh --out-dir figures
 ```
 
 Finished runs are saved immediately. Repeating a command resumes it, and existing records are

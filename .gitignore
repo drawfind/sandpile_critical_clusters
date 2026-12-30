@@ -9,6 +9,5 @@ __pycache__/
 *.npz.lock
 data_fresh/
 data_trial/
-figures_fresh/
 paper/
 figures/
