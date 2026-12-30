@@ -42,6 +42,7 @@ class Runners(unittest.TestCase):
         for runner, name, model in (
             (run_scaling, archive.SCALING, "manna"),
             (run_static_csd, archive.STATIC_CSD, "btw"),
+            (run_rim_nulls, archive.RIM_BTW, "btw"),
             (run_kms, archive.KMS, "kms_undir"),
             (run_kms, archive.KMS, "kms_dir"),
         ):
@@ -60,7 +61,6 @@ class Runners(unittest.TestCase):
         common = ["--data-dir", data, "--L", 24, 32, "--steps", 3000, "--warmup", 500, "--workers", 2]
         for runner in (run_scaling, run_static_csd, run_rim_nulls, run_distance, run_first_wave, run_kms):
             call(runner, *common, "--reps", 2)
-        call(run_rim_nulls, *common, "--reps", 2, "--exact-burning")
         call(run_mosaic, *common)
         call(run_snapshots, "--data-dir", data, "--L", 64, "--warmup", 2000)
         self.assertEqual(call(analyze_tables, "--data-dir", data), 0)

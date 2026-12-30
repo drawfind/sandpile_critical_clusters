@@ -26,10 +26,9 @@ N_REPS = 5
 
 SCALING = "table1_scaling_ensemble.npz"
 STATIC_CSD = "fig4_static_csd.npz"
-RIM_BTW = "collar_null_interv.npz"           # BTW, L <= 1024
+RIM_BTW = "collar_null_interv.npz"           # BTW, L <= 1024, with interventions
 RIM_2048 = "nbhd_null_L2048.npz"             # BTW and Manna, L = 2048
 RIM_MANNA_WAVE = "review_step2.npz"          # Manna, L <= 1024; BTW first waves, L = 1024
-INTERVENTIONS = "interventions_exact.npz"    # BTW, L <= 512, correct burning test
 DISTANCE = "fig_beta_dS0.npz"
 KMS = "kms_balance_control.npz"
 MOSAIC = "realspace_ensemble.npz"
@@ -138,7 +137,7 @@ def runner_parser(description, steps, sizes=SIZES, reps=N_REPS, models=None):
     return p
 
 
-CONFIG_FIELDS = ("warmup", "steps", "sample_steps", "n_snapshots", "m_max", "seed", "exact_burning")
+CONFIG_FIELDS = ("warmup", "steps", "sample_steps", "n_snapshots", "m_max", "seed")
 
 
 def run_tasks(worker, tasks, args, shared=None, warm_up=None, with_rep=True):

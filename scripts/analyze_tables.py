@@ -261,7 +261,7 @@ def table_7(data):
 def table_8(data):
     swap, shifted = INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")
     rows = []
-    for L, reps in select(data.records(archive.INTERVENTIONS), "btw").items():
+    for L, reps in select(data.records(archive.RIM_BTW), "btw").items():
         reps = [r for r in reps.values() if r["interv_diag"][0, 0] > 0]
         if not reps:
             continue

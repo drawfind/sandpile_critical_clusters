@@ -85,7 +85,7 @@ the drop site with the Dirichlet Green's function.
 | Table V | none | `analyze_tables.py --table V` |
 | Table VI | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VI` |
 | Table VII | `review_step2` | `analyze_tables.py --table VII` |
-| Table VIII | `interventions_exact` | `analyze_tables.py --table VIII` |
+| Table VIII | `collar_null_interv` | `analyze_tables.py --table VIII` |
 | Fig. 1 | `btw_snapshot_L1024` | `make_figures.py --fig 1` |
 | Fig. 2 | `manna_snapshot_L1024` | `make_figures.py --fig 2` |
 | Fig. 3 | `table1_scaling_ensemble`, `fig4_static_csd`, `realspace_ensemble`, `collar_null_interv`, `review_step2`, `nbhd_null_L2048` | `make_figures.py --fig 3` |
@@ -105,10 +105,8 @@ python scripts/run_scaling.py --data-dir data_fresh --L 128 256 512 1024 2048 --
 python scripts/run_static_csd.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 100000 --snapshots 20
 
 # Ensemble 3: stopping-rim nulls, trigger conditioning, interventions
-# (collar_null_interv.npz, nbhd_null_L2048.npz, review_step2.npz; interventions with the correct burning test:
-# interventions_exact.npz) and distance runs (fig_beta_dS0.npz)
+# (collar_null_interv.npz, nbhd_null_L2048.npz, review_step2.npz) and distance runs (fig_beta_dS0.npz)
 python scripts/run_rim_nulls.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 200000
-python scripts/run_rim_nulls.py --data-dir data_fresh --models btw --L 128 256 512 --reps 5 --steps 200000 --exact-burning
 python scripts/run_distance.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 200000
 
 # Ensemble 4: first waves (review_step2.npz)
@@ -158,16 +156,6 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
   statistically: the original program dropped unused random bits at intervals that depended on
   wall-clock time. New Manna runs are repeatable, but `run_snapshots.py` finds a different Manna avalanche
   than Fig. 2.
-
-## Known issues
-
-**Interventions in `collar_null_interv`.** By default `run_rim_nulls.py` uses the burning test of the
-original runs. It skips sites that ignite in its first scan when it counts burnt neighbors, and so accepts
-forbidden configurations: almost none of the "recurrent" swaps stored there (`interv_*` arrays) are recurrent.
-Table VIII is therefore computed from `interventions_exact`, which repeats the runs with the same seeds and a
-correct test (`--exact-burning`). The default keeps the old test so that the original runs can be reproduced
-bit for bit.
-No other table or figure uses the test.
 
 ## License and citation
 

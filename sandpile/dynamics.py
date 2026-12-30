@@ -619,7 +619,7 @@ def _add_trigger(row, qgt1, fA):
 
 @njit(cache=True)
 def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn_checks,
-                  exact_burning, rng, h):
+                  rng, h):
     """Local environment of drop sites, stopping rims and triggers, split by S_0 membership.
 
     Histograms are filled for every core drop (`base`) and for untoppled core rim sites of
@@ -726,7 +726,7 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
             _stamp_clusters(ws, h, av.area, aval_id)
 
         if next_snap < probe_snaps and step == snap_steps[next_snap]:
-            _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, exact_burning, rng,
+            _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
                                burned, deg, interv_sums, interv_diag)
             next_snap += 1
 
@@ -819,7 +819,7 @@ def _locally_forbidden(h, interior, stride, u):
 
 
 @njit(cache=True)
-def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, exact_burning, rng, burned, deg):
+def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, rng, burned, deg):
     """Random height swaps between sites_a and sites_b, keeping only batches that pass the
     burning test.  Failed batches are reverted and the batch size is halved.  Returns the
     number of burning tests."""
@@ -850,7 +850,7 @@ def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, exact_
         if n == 0:
             break
         checks += 1
-        if is_recurrent(L, h, ws.interior, burned, deg, ws.bfs, exact_burning):
+        if is_recurrent(L, h, ws.interior, burned, deg, ws.bfs):
             accepted += n
             batch = min(batch_max, batch * 2)
         else:
@@ -916,7 +916,7 @@ def _changed_and_corr(h_old, h_new, sites):
 
 
 @njit(cache=True)
-def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, exact_burning, rng,
+def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
                        burned, deg, sums, diag):
     """Launch identical-trigger probe avalanches on the current state and six modified copies.
 
@@ -982,16 +982,16 @@ def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, exact_burning
             _permute_heights(hm, sites, rng)
         elif m <= 4:
             checks = _recurrent_swaps(L, hm, ws, sites, sites, min(2 * n_s0, 100_000),
-                                      max_burn_checks, exact_burning, rng, burned, deg)
+                                      max_burn_checks, rng, burned, deg)
         elif m == 5:
             _exchange_heights(hm, s0_sites, c_sites, rng)
         else:
             checks = _recurrent_swaps(L, hm, ws, s0_sites, c_sites, min(n_s0, n_c, 50_000),
-                                      max_burn_checks, exact_burning, rng, burned, deg)
+                                      max_burn_checks, rng, burned, deg)
         # Control and tested swaps are counted as recurrent; the rest is checked.
         recurrent = True
         if m in (1, 2, 5):
-            recurrent = is_recurrent(L, hm, ws.interior, burned, deg, ws.bfs, exact_burning)
+            recurrent = is_recurrent(L, hm, ws.interior, burned, deg, ws.bfs)
 
         changed, corr = 0.0, 1.0
         if m > 0:

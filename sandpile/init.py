@@ -292,18 +292,12 @@ def init_kms_dir(L, H, rng):
 # ---------------------------------------------------------------------------
 
 @njit(cache=True)
-def is_recurrent(L, h, interior, burned, deg, fifo, exact):
+def is_recurrent(L, h, interior, burned, deg, fifo):
     """Dhar's burning test: does every site of the BTW configuration `h` burn?
 
     A site burns once its height is at least its number of unburnt neighbors.
     `burned` (uint8), `deg` (int32) and `fifo` (int32) are caller-provided scratch arrays,
     so repeated checks do not allocate.
-
-    exact=True is the correct test.  exact=False reproduces the implementation used for the
-    archived interventions (Ensemble 3, Table VIII).  There, a site that ignites during the
-    initial scan is subtracted twice from the unburnt-neighbor count of neighbors scanned
-    after it, so some non-recurrent configurations are accepted.  Recurrent configurations
-    are never rejected.  Use it only to reproduce the archive.
     """
     stride = L + 2
     for u in range(stride * stride):
@@ -313,10 +307,7 @@ def is_recurrent(L, h, interior, burned, deg, fifo, exact):
     for r in range(1, L + 1):
         for c in range(1, L + 1):
             u = r * stride + c
-            if exact:
-                deg[u] = interior[u - stride] + interior[u + stride] + interior[u - 1] + interior[u + 1]
-            else:
-                deg[u] = 4 - (burned[u - stride] + burned[u + stride] + burned[u - 1] + burned[u + 1])
+            deg[u] = interior[u - stride] + interior[u + stride] + interior[u - 1] + interior[u + 1]
             if h[u] >= deg[u]:
                 burned[u] = 1
                 fifo[tail] = u
@@ -336,11 +327,11 @@ def is_recurrent(L, h, interior, burned, deg, fifo, exact):
     return tail == L * L
 
 
-def check_recurrent(L, h, exact=True):
+def check_recurrent(L, h):
     """Allocating convenience wrapper around `is_recurrent`."""
     n = (L + 2) ** 2
     return bool(is_recurrent(
-        L, h, interior_mask(L), np.zeros(n, np.uint8), np.zeros(n, np.int32), np.empty(L * L, np.int32), exact
+        L, h, interior_mask(L), np.zeros(n, np.uint8), np.zeros(n, np.int32), np.empty(L * L, np.int32)
     ))
 
 

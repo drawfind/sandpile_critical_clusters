@@ -107,27 +107,22 @@ class Recurrence(unittest.TestCase):
     def test_burning_count_equals_determinant(self):
         """The number of recurrent BTW configurations is the determinant of the Laplacian."""
         for size, n_recurrent in ((1, 4), (2, 192), (3, 100_352)):
-            n_exact = 0
-            for heights in itertools.product(range(4), repeat=size ** 2):
-                h = lattice(np.reshape(heights, (size, size)))
-                exact = init.check_recurrent(size, h, True)
-                n_exact += exact
-                if exact:
-                    self.assertTrue(init.check_recurrent(size, h, False))
-            self.assertEqual(n_exact, n_recurrent)
+            count = sum(init.check_recurrent(size, lattice(np.reshape(heights, (size, size))))
+                        for heights in itertools.product(range(4), repeat=size ** 2))
+            self.assertEqual(count, n_recurrent)
 
-    def test_archived_burning_test_is_too_permissive(self):
-        """Two neighboring empty sites are forbidden, but the test used for the archived
-        interventions accepts them.  See README, "Known issues"."""
-        heights = np.full((8, 8), 3)
-        heights[3, 3:5] = 0
-        self.assertFalse(init.check_recurrent(8, lattice(heights), True))
-        self.assertTrue(init.check_recurrent(8, lattice(heights), False))
+    def test_forbidden_pair_is_not_recurrent(self):
+        """Two neighboring empty sites never burn, wherever they are on the lattice."""
+        for r, c in itertools.product(range(8), range(7)):
+            heights = np.full((8, 8), 3)
+            heights[r, c:c + 2] = 0
+            self.assertFalse(init.check_recurrent(8, lattice(heights)))
+            self.assertFalse(init.check_recurrent(8, lattice(heights.T)))
 
     def test_samplers_give_recurrent_states(self):
         for seed in range(3):
             rng = seed_xoshiro(seed)
-            self.assertTrue(init.check_recurrent(32, init.sample_btw_recurrent(32, rng), True))
+            self.assertTrue(init.check_recurrent(32, init.sample_btw_recurrent(32, rng)))
             w, H = init.build_kms_matrix(32, 4, False, rng)
             h = init.sample_kms_undir_recurrent(32, w, H, rng)
             self.assertTrue(init.check_recurrent_weighted(32, h, w, H))
