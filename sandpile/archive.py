@@ -56,6 +56,15 @@ def load_archive(path):
     return shared, records
 
 
+# Archives of the manuscript runs hold these values as columns of larger arrays.
+_OLD_LAYOUT = {"interv_area": ("interv_sums", [0, 1, 7]), "blk_host": ("blk_stats", [0, 1, 3, 4, 33, 35])}
+
+
+def current_layout(record):
+    """Copy of `record` with the fields written by the current runners."""
+    return {**record, **{new: record[old][:, columns] for new, (old, columns) in _OLD_LAYOUT.items() if old in record}}
+
+
 def select(records, model, field=None):
     """{L: {rep: record}} for one model, or {L: {rep: record[field]}} where the field exists."""
     out = {}

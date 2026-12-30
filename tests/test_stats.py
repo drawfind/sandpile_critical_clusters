@@ -16,9 +16,7 @@ class Stats(unittest.TestCase):
         for name, field, edges in (
             (archive.SCALING, "coarse_area_edges", stats.COARSE_AREA_EDGES),
             (archive.SCALING, "fine_area_edges", stats.FINE_AREA_EDGES),
-            (archive.SCALING, "fine_s_edges", stats.FINE_S_EDGES),
             (archive.STATIC_CSD, "csd_edges", stats.CSD_EDGES),
-            (archive.RIM_MANNA_WAVE, "w1_edges", stats.CSD_EDGES),
         ):
             np.testing.assert_array_equal(archive.load_archive(DATA / name)[0][field], edges)
 

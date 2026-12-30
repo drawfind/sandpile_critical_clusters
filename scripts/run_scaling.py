@@ -17,8 +17,8 @@ def simulate(cfg):
     L, manna = cfg["L"], cfg["model"] == "manna"
     h = init_manna(L, rng) if manna else sample_btw_recurrent(L, rng)
     out = run_scaling(L, MANNA if manna else BTW, cfg["warmup"], cfg["steps"], rng, h,
-                      stats.COARSE_AREA_EDGES, stats.FINE_AREA_EDGES, stats.FINE_S_EDGES)
-    record = dict(zip(("scalars", "core_h_hist", "coarse_a", "fine_a", "fine_s"), out))
+                      stats.COARSE_AREA_EDGES, stats.FINE_AREA_EDGES)
+    record = dict(zip(("scalars", "coarse_a", "fine_a"), out))
     return {"L": L, "rep": cfg["rep"], **record}
 
 
@@ -37,7 +37,6 @@ def main():
     shared = {archive.SCALING: {
         "coarse_area_edges": stats.COARSE_AREA_EDGES,
         "fine_area_edges": stats.FINE_AREA_EDGES,
-        "fine_s_edges": stats.FINE_S_EDGES,
     }}
     archive.run_tasks(simulate, tasks, args, shared, warm_up=lambda: [
         simulate({"model": m, "L": 8, "rep": 0, "warmup": 5, "steps": 10, "seed": 1}) for m in args.models])

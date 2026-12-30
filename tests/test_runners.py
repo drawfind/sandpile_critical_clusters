@@ -38,7 +38,9 @@ class Runners(unittest.TestCase):
 
     @unittest.skipUnless((DATA / archive.SCALING).exists(), "archives not in data/")
     def test_replicates_are_bitwise_identical_to_archives(self):
-        """Rerun L = 128 replicates with default seeds, warmup and steps."""
+        """Rerun L = 128 replicates with default seeds, warmup and steps.  The manuscript runs
+        recorded more: further fields, and further trailing columns in the arrays listed here."""
+        longer = {"coarse_a", "fine_a", "trig_n3", "interv_diag"}
         for runner, name, model in (
             (run_scaling, archive.SCALING, "manna"),
             (run_static_csd, archive.STATIC_CSD, "btw"),
@@ -49,11 +51,12 @@ class Runners(unittest.TestCase):
             call(runner, "--data-dir", self.tmp, "--L", 128, "--reps", 1, "--workers", 1, "--models", model)
             got = archive.load_archive(self.tmp / name)
             want = archive.load_archive(DATA / name)
-            for a, b in ((got[0], want[0]), (got[1][model, 128, 0], want[1][model, 128, 0])):
-                self.assertEqual(set(a), set(b))
-                for field in set(b) - {"elapsed"}:
+            for a, b in ((got[0], want[0]), (got[1][model, 128, 0], archive.current_layout(want[1][model, 128, 0]))):
+                self.assertLessEqual(set(a), set(b))
+                for field in set(a) - {"elapsed"}:
                     with self.subTest(model=model, field=field):
-                        np.testing.assert_array_equal(a[field], b[field])
+                        old = b[field][..., :a[field].shape[-1]] if field in longer else b[field]
+                        np.testing.assert_array_equal(a[field], old)
 
     def test_pipeline(self):
         """Short runs of all ensembles, then every table and figure from the new archives."""

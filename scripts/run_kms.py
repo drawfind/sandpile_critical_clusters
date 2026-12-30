@@ -18,14 +18,11 @@ def simulate(cfg):
     L, directed = cfg["L"], cfg["model"] == "kms_dir"
     w, H = build_kms_matrix(L, cfg["m_max"], directed, rng)
     h = init_kms_dir(L, H, rng) if directed else sample_kms_undir_recurrent(L, w, H, rng)
-    scalars, coarse_a, counts, snap_stats, hist_sl, hist_Hh, hist_slnc, trig_nc = run_kms(
+    scalars, coarse_a, counts, snap_stats, base, rimt, trig_nc = run_kms(
         L, cfg["m_max"], cfg["warmup"], cfg["steps"], cfg["n_snapshots"], rng, w, H, h,
         stats.COARSE_AREA_EDGES, stats.CSD_EDGES)
-    record = {"scalars": scalars, "coarse_a": coarse_a, "csd_counts": counts, "snap_stats": snap_stats,
-              "trig_nc": trig_nc}
-    for i, name in enumerate(("base", "rim100", "rimt")):
-        record.update({f"{name}_sl": hist_sl[i], f"{name}_Hh": hist_Hh[i], f"{name}_slnc": hist_slnc[i]})
-    return record
+    return {"scalars": scalars, "coarse_a": coarse_a, "csd_counts": counts, "snap_stats": snap_stats,
+            "base_slnc": base, "rimt_slnc": rimt, "trig_nc": trig_nc}
 
 
 def make_task(model, L, rep, args):

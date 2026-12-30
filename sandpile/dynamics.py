@@ -450,8 +450,8 @@ def _snapshot_steps(warmup, steps, n_snapshots):
 # ---------------------------------------------------------------------------
 
 @njit(cache=True)
-def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges, fine_s_edges):
-    """Avalanche moments and binned area/size statistics for core-triggered avalanches.
+def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges):
+    """Avalanche moments and binned area statistics for core-triggered avalanches.
 
     scalars: 0 drops, 1 triggers, 2 sum S, 3 sum A, 4 sum q, 5 sum max_nu, 6 sum S/A,
       7 #(max_nu > q), 8 #(A >= 2), 9 #(A >= 2, max_nu > q), 10 #(A >= 100),
@@ -468,10 +468,8 @@ def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges, fine
     ws = uniform_workspace(L, rng)
 
     scalars = np.zeros(32, dtype=np.float64)
-    h_hist = np.zeros(4, dtype=np.int64)
-    coarse_a = np.zeros((len(coarse_edges) - 1, 5), dtype=np.float64)   # n, A, S, max_nu, q
-    fine_a = np.zeros((len(fine_a_edges) - 1, 4), dtype=np.float64)     # n, A, S, max_nu
-    fine_s = np.zeros((len(fine_s_edges) - 1, 2), dtype=np.float64)     # n, S
+    coarse_a = np.zeros((len(coarse_edges) - 1, 3), dtype=np.float64)   # n, A, S
+    fine_a = np.zeros((len(fine_a_edges) - 1, 3), dtype=np.float64)     # n, A, S
 
     prime_direction_bits(ws)
     for step in range(warmup + steps):
@@ -483,7 +481,6 @@ def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges, fine
         half = 24 if step - warmup < steps // 2 else 28
         if rec:
             scalars[0] += 1.0
-            h_hist[h0] += 1
             scalars[half] += 1.0
             scalars[half + 1] += float(h0)
 
@@ -530,18 +527,12 @@ def run_scaling(L, rule, warmup, steps, rng, h, coarse_edges, fine_a_edges, fine
         coarse_a[b, 0] += 1.0
         coarse_a[b, 1] += fA
         coarse_a[b, 2] += fS
-        coarse_a[b, 3] += fM
-        coarse_a[b, 4] += fq
         b = find_bin(av.area, fine_a_edges)
         fine_a[b, 0] += 1.0
         fine_a[b, 1] += fA
         fine_a[b, 2] += fS
-        fine_a[b, 3] += fM
-        b = find_bin(av.S, fine_s_edges)
-        fine_s[b, 0] += 1.0
-        fine_s[b, 1] += fS
 
-    return scalars, h_hist, coarse_a, fine_a, fine_s
+    return scalars, coarse_a, fine_a
 
 
 # ---------------------------------------------------------------------------
@@ -623,13 +614,9 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
     """Local environment of drop sites, stopping rims and triggers, split by S_0 membership.
 
     Histograms are filled for every core drop (`base`) and for untoppled core rim sites of
-    avalanches with A >= 100 (`rim100`) and A >= 0.01 N (`rimt`), before the avalanche.
+    avalanches with A >= 0.01 N (`rimt`), before the avalanche.
     Trigger categories: 0 = S_0, 1 = cluster < 0.01 N, 2 = cluster >= 0.01 N.
     `probe_snaps` > 0 adds the paired S_0 height interventions (BTW only).
-
-    counts: drops, triggers, #(A >= 100), #(A >= 0.01 N), #large-cluster triggers,
-            #large-cluster triggers with A >= 0.01 N
-    halves: (drops, sum h) in the first and the second half of the run
     """
     stride = L + 2
     N = L * L
@@ -640,14 +627,11 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
     burned = np.zeros(stride * stride, dtype=np.uint8)
     deg = np.zeros(stride * stride, dtype=np.int32)
 
-    counts = np.zeros(6, dtype=np.int64)
-    halves = np.zeros(4, dtype=np.float64)
-    base, rim100, rimt = _make_rim_hist(), _make_rim_hist(), _make_rim_hist()
-    trig_n3 = np.zeros((3, 5, 7), dtype=np.float64)              # _add_trigger + sum H5/24
-    trig_h5 = np.zeros((3, N_H5_BINS, 6), dtype=np.float64)      # _add_trigger
-    trig_dist = np.zeros((N_DIST_BINS, 5, 4), dtype=np.float64)  # n, n(q>1), sum A, sum A(q=1)
-    interv_sums = np.zeros((N_INTERV, 12), dtype=np.float64)
-    interv_diag = np.zeros((N_INTERV, 7), dtype=np.float64)
+    base, rimt = _make_rim_hist(), _make_rim_hist()
+    trig_n3 = np.zeros((3, 5, 6), dtype=np.float64)              # columns: see _add_trigger
+    trig_h5 = np.zeros((3, N_H5_BINS, 6), dtype=np.float64)
+    interv_area = np.zeros((N_INTERV, 3), dtype=np.float64)
+    interv_diag = np.zeros((N_INTERV, 3), dtype=np.float64)
 
     snap_steps = np.empty(probe_snaps, dtype=np.int64)
     if probe_snaps == 1:
@@ -666,21 +650,14 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
         h0 = h[u0]
         rec = step > warmup and lo <= r0 <= hi and lo <= c0 <= hi
 
-        n3, h5_sum, h5_bin, d_bin, cat = 0, 0, 0, 0, 0
+        n3, h5_bin, cat = 0, 0, 0
         if rec:
-            counts[0] += 1
-            half = 0 if step - warmup <= steps // 2 else 2
-            halves[half] += 1.0
-            halves[half + 1] += float(h0)
             in_s0 = 1 if ws.label[u0] == 0 else 0
             n3, snn = _nn_profile(ws, h, stride, u0, -1)
-            h5_sum = _box5_sum(ws, h, L, u0, -1)
-            h5_bin = min(h5_sum // 3, N_H5_BINS - 1)
+            h5_bin = min(_box5_sum(ws, h, L, u0, -1) // 3, N_H5_BINS - 1)
             _add_rim(base, h0, n3, snn, h5_bin, in_s0)
-            if h0 == 3:
-                d_bin = _dist_to_s0_bin(r0, c0, L, ws.label)
-                if in_s0 == 0:
-                    cat = 2 if _host_size_capped(ws, stride, u0, tail_cut) >= tail_cut else 1
+            if h0 == 3 and in_s0 == 0:
+                cat = 2 if _host_size_capped(ws, stride, u0, tail_cut) >= tail_cut else 1
 
         if h0 < 3:
             h[u0] = h0 + 1
@@ -690,22 +667,11 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
 
             if rec:
                 fA = float(av.area)
-                is_100 = av.area >= 100
-                is_tail = av.area >= tail_cut
-                counts[1] += 1
-                counts[2] += is_100
-                counts[3] += is_tail
-                if cat == 2:
-                    counts[4] += 1
-                    counts[5] += is_tail
-
                 qgt1 = av.q > 1
                 _add_trigger(trig_n3[cat, n3], qgt1, fA)
-                trig_n3[cat, n3, 6] += float(h5_sum) / 24.0
                 _add_trigger(trig_h5[cat, h5_bin], qgt1, fA)
-                _add_distance(trig_dist[d_bin, n3], qgt1, fA)
 
-                if is_100 or is_tail:
+                if av.area >= tail_cut:
                     for i in range(av.n_seen):
                         u = ws.seen_list[i]
                         if ws.topp[u] == stamp or ws.h_pre[u] > 2:
@@ -717,20 +683,17 @@ def run_rim_nulls(L, rule, warmup, steps, probe_snaps, probes_per_snap, max_burn
                         in_s0 = 1 if ws.lab_pre[u] == 0 else 0
                         n3_u, snn = _nn_profile(ws, h, stride, u, stamp)
                         b5 = min(_box5_sum(ws, h, L, u, stamp) // 3, N_H5_BINS - 1)
-                        if is_100:
-                            _add_rim(rim100, ws.h_pre[u], n3_u, snn, b5, in_s0)
-                        if is_tail:
-                            _add_rim(rimt, ws.h_pre[u], n3_u, snn, b5, in_s0)
+                        _add_rim(rimt, ws.h_pre[u], n3_u, snn, b5, in_s0)
 
             aval_id += 1
             _stamp_clusters(ws, h, av.area, aval_id)
 
         if next_snap < probe_snaps and step == snap_steps[next_snap]:
             _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
-                               burned, deg, interv_sums, interv_diag)
+                               burned, deg, interv_area, interv_diag)
             next_snap += 1
 
-    return counts, halves, base, rim100, rimt, trig_n3, trig_h5, trig_dist, interv_sums, interv_diag
+    return base, rimt, trig_n3, trig_h5, interv_area, interv_diag
 
 
 @njit(cache=True)
@@ -821,8 +784,7 @@ def _locally_forbidden(h, interior, stride, u):
 @njit(cache=True)
 def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, rng, burned, deg):
     """Random height swaps between sites_a and sites_b, keeping only batches that pass the
-    burning test.  Failed batches are reverted and the batch size is halved.  Returns the
-    number of burning tests."""
+    burning test.  Failed batches are reverted and the batch size is halved."""
     stride = L + 2
     batch_max = min(16 if L <= 128 else (32 if L <= 256 else 64), max(1, target))
     batch = batch_max
@@ -857,67 +819,31 @@ def _recurrent_swaps(L, h, ws, sites_a, sites_b, target, max_burn_checks, rng, b
             for i in range(n - 1, -1, -1):
                 _swap(h, buf_u[i], buf_v[i])
             batch = max(1, batch // 2)
-    return checks
 
 
 @njit(cache=True)
 def _probe(L, h, ws, u0):
-    """Launch an avalanche at u0, measure it, and restore `h` and the cluster field.
-    Returns (area, S, q, core rim sites on S_0, core rim sites)."""
-    stride = L + 2
-    lo, hi = core_bounds(L)
+    """Area of an avalanche launched at u0; `h` and the cluster field are restored."""
     av = relax(BTW, ws, h, neighbor_offsets(L), u0)
-    stamp = ws.stamp[0]
-    rim, rim_s0 = 0, 0
     for i in range(av.n_seen):
         u = ws.seen_list[i]
-        if ws.topp[u] != stamp:
-            r = u // stride
-            c = u - r * stride
-            if lo <= r <= hi and lo <= c <= hi:
-                rim += 1
-                if ws.lab_pre[u] == 0:
-                    rim_s0 += 1
         h[u] = ws.h_pre[u]
         ws.label[u] = ws.lab_pre[u]
-    return av.area, av.S, av.q, rim_s0, rim
+    return av.area
 
 
 @njit(cache=True)
-def _mean_height(h, sites):
-    total = 0.0
-    for u in sites:
-        total += float(h[u])
-    return total / float(len(sites))
-
-
-@njit(cache=True)
-def _changed_and_corr(h_old, h_new, sites):
-    """Fraction of `sites` with a new height, and the old/new height correlation."""
-    m = float(len(sites))
+def _changed_fraction(h_old, h_new, sites):
     n_changed = 0
-    sx, sy, sxx, syy, sxy = 0.0, 0.0, 0.0, 0.0, 0.0
     for u in sites:
-        x = float(h_old[u])
-        y = float(h_new[u])
-        if x != y:
+        if h_old[u] != h_new[u]:
             n_changed += 1
-        sx += x
-        sy += y
-        sxx += x * x
-        syy += y * y
-        sxy += x * y
-    vx = sxx / m - (sx / m) * (sx / m)
-    vy = syy / m - (sy / m) * (sy / m)
-    corr = 1.0
-    if vx > 1e-12 and vy > 1e-12:
-        corr = (sxy / m - (sx / m) * (sy / m)) / math.sqrt(vx * vy)
-    return float(n_changed) / m, corr
+    return float(n_changed) / float(len(sites))
 
 
 @njit(cache=True)
 def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
-                       burned, deg, sums, diag):
+                       burned, deg, areas, diag):
     """Launch identical-trigger probe avalanches on the current state and six modified copies.
 
     Modifications (INTERV_NAMES[1:]): permute heights within S_0; the same on a cyclically
@@ -925,10 +851,11 @@ def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
     C, without and with burning tests.  Triggers are core cluster sites with h = 3; a probe
     is skipped where the modification changed the trigger height.
 
-    sums[m]: probes, sum A, S, q, #(q > 1), rim S_0, rim, then the paired control values of
-             A, S, #(q > 1), rim S_0, rim
-    diag[m]: snapshots, #recurrent, changed fraction, height correlation, <h>_S0, <h>_C,
-             burning tests
+    The article does not use the last two modifications (S_0 with C).  They stay because they
+    draw random numbers: without them the BTW runs up to L = 512 would take another course.
+
+    areas[m]: probes, sum A, sum A of the paired control probes
+    diag[m]: snapshots, #recurrent, sum of changed fractions
     """
     stride = L + 2
     lo, hi = core_bounds(L)
@@ -970,61 +897,42 @@ def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
     n_p = min(probes_per_snap, n_cand)
     for i in range(n_p):
         _swap(cand, i, i + rand_int(rng, n_cand - i))
-    ctrl = np.empty((n_p, 5), dtype=np.float64)
+    ctrl = np.empty(n_p, dtype=np.float64)
 
     for m in range(N_INTERV):
         hm = h.copy()
         sites = shifted if m in (2, 4) else s0_sites
-        checks = 1
         if m == 0:
-            checks = 0
+            pass
         elif m <= 2:
             _permute_heights(hm, sites, rng)
         elif m <= 4:
-            checks = _recurrent_swaps(L, hm, ws, sites, sites, min(2 * n_s0, 100_000),
-                                      max_burn_checks, rng, burned, deg)
+            _recurrent_swaps(L, hm, ws, sites, sites, min(2 * n_s0, 100_000),
+                             max_burn_checks, rng, burned, deg)
         elif m == 5:
             _exchange_heights(hm, s0_sites, c_sites, rng)
         else:
-            checks = _recurrent_swaps(L, hm, ws, s0_sites, c_sites, min(n_s0, n_c, 50_000),
-                                      max_burn_checks, rng, burned, deg)
+            _recurrent_swaps(L, hm, ws, s0_sites, c_sites, min(n_s0, n_c, 50_000),
+                             max_burn_checks, rng, burned, deg)
         # Control and tested swaps are counted as recurrent; the rest is checked.
         recurrent = True
         if m in (1, 2, 5):
             recurrent = is_recurrent(L, hm, ws.interior, burned, deg, ws.bfs)
 
-        changed, corr = 0.0, 1.0
-        if m > 0:
-            changed, corr = _changed_and_corr(h, hm, sites)
         diag[m, 0] += 1.0
         diag[m, 1] += 1.0 if recurrent else 0.0
-        diag[m, 2] += changed
-        diag[m, 3] += corr
-        diag[m, 4] += _mean_height(hm, s0_sites)
-        diag[m, 5] += _mean_height(hm, c_sites)
-        diag[m, 6] += float(checks)
+        diag[m, 2] += _changed_fraction(h, hm, sites)
 
         for i in range(n_p):
             u0 = cand[i]
             if hm[u0] != 3:
                 continue
-            area, S, q, rim_s0, rim = _probe(L, hm, ws, u0)
-            qgt1 = 1.0 if q > 1 else 0.0
+            area = float(_probe(L, hm, ws, u0))
             if m == 0:
-                ctrl[i, 0] = float(area)
-                ctrl[i, 1] = float(S)
-                ctrl[i, 2] = qgt1
-                ctrl[i, 3] = float(rim_s0)
-                ctrl[i, 4] = float(rim)
-            sums[m, 0] += 1.0
-            sums[m, 1] += float(area)
-            sums[m, 2] += float(S)
-            sums[m, 3] += float(q)
-            sums[m, 4] += qgt1
-            sums[m, 5] += float(rim_s0)
-            sums[m, 6] += float(rim)
-            for k in range(5):
-                sums[m, 7 + k] += ctrl[i, k]
+                ctrl[i] = area
+            areas[m, 0] += 1.0
+            areas[m, 1] += area
+            areas[m, 2] += ctrl[i]
 
 
 # ---------------------------------------------------------------------------
@@ -1032,14 +940,12 @@ def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
 # ---------------------------------------------------------------------------
 
 @njit(cache=True)
-def run_first_wave(L, warmup, steps, rng, h, w1_edges):
+def run_first_wave(L, warmup, steps, rng, h):
     """BTW avalanches and their first wave by host-cluster size, distance to S_0 and n_3.
 
     joint[size, distance, n_3]: n, n(q > 1), sum A, sum A(q = 1), sum A(q > 1), sum W1,
-      sum W1(q > 1), sum S, sum q.  Size classes: S_0 and clusters split at 0.001, 0.01 and
+      sum W1(q > 1).  Size classes: S_0 and clusters split at 0.001, 0.01 and
       0.04 of the lattice.
-    w1_hist[category, {all, q = 1, q > 1}] and w1_hist_n3[category, n_3]: histograms of |W1|
-      for categories S_0, cluster < 0.01 N, cluster >= 0.01 N.
     audit: drops, triggers, #waves with a repeated toppling (must be 0), then (drops, sum h)
       for both halves of the run.
     """
@@ -1051,10 +957,7 @@ def run_first_wave(L, warmup, steps, rng, h, w1_edges):
     cut_2 = max(cut_1 + 1, N // 100)
     cut_3 = max(cut_2 + 1, (4 * N) // 100)
     ws = uniform_workspace(L, rng)
-    n_bins = len(w1_edges) - 1
-    joint = np.zeros((5, N_DIST_BINS, 5, 9), dtype=np.float64)
-    w1_hist = np.zeros((3, 3, n_bins), dtype=np.float64)
-    w1_hist_n3 = np.zeros((3, 5, n_bins), dtype=np.float64)
+    joint = np.zeros((5, N_DIST_BINS, 5, 7), dtype=np.float64)
     audit = np.zeros(7, dtype=np.float64)
 
     aval_id = 0
@@ -1080,7 +983,6 @@ def run_first_wave(L, warmup, steps, rng, h, w1_edges):
             if ws.label[u0] != 0:
                 size = _host_size_capped(ws, stride, u0, cut_3)
                 size_cat = 1 + (size >= cut_1) + (size >= cut_2) + (size >= cut_3)
-            cat = (size_cat + 1) // 2
 
             av, w1_area, w1_S = relax_btw_first_wave(ws, h, offsets, u0)
 
@@ -1092,25 +994,18 @@ def run_first_wave(L, warmup, steps, rng, h, w1_edges):
             cell[0] += 1.0
             cell[2] += fA
             cell[5] += fW
-            cell[7] += float(av.S)
-            cell[8] += float(av.q)
-            b = find_bin(w1_area, w1_edges)
-            w1_hist[cat, 0, b] += 1.0
-            w1_hist_n3[cat, n3, b] += 1.0
             if av.q > 1:
                 cell[1] += 1.0
                 cell[4] += fA
                 cell[6] += fW
-                w1_hist[cat, 2, b] += 1.0
             else:
                 cell[3] += fA
-                w1_hist[cat, 1, b] += 1.0
         else:
             av = relax(BTW, ws, h, offsets, u0)
 
         aval_id += 1
         _stamp_clusters(ws, h, av.area, aval_id)
-    return audit, joint, w1_hist, w1_hist_n3
+    return audit, joint
 
 
 # ---------------------------------------------------------------------------
@@ -1127,7 +1022,8 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
       15-16 the same for q > 1, 17 sum A^2, 18 sum S^2, 19-20 (drops, sum h/H) in the first
       half, 21-22 second half, 23-24 (drops, sum h/H) on clusters, 25-26 on S_0,
       27 fraction of balanced bulk sites.
-    base, rim100, rimt: histograms over slack H - h (`_sl`), (H, h) and (slack, n_crit).
+    base, rimt: histograms over (slack H - h, n_crit) of core drops and of core rim sites of
+      avalanches with A >= 0.01 N.
     """
     stride = L + 2
     N = L * L
@@ -1146,13 +1042,11 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
                 n_balanced += 1
     scalars[27] = float(n_balanced) / float(max((L - 2) * (L - 2), 1))
 
-    coarse_a = np.zeros((len(coarse_edges) - 1, 5), dtype=np.float64)
+    coarse_a = np.zeros((len(coarse_edges) - 1, 3), dtype=np.float64)   # n, A, S
     csd_counts = np.zeros(len(csd_edges) - 1, dtype=np.float64)
     snap_stats = np.zeros(8, dtype=np.float64)
-    # leading axis: 0 = core drops, 1 = rims with A >= 100, 2 = rims with A >= 0.01 N
-    hist_sl = np.zeros((3, H_max + 1, 2), dtype=np.float64)
-    hist_Hh = np.zeros((3, H_max + 1, H_max, 2), dtype=np.float64)
-    hist_slnc = np.zeros((3, H_max + 1, 5, 2), dtype=np.float64)
+    base = np.zeros((H_max + 1, 5, 2), dtype=np.float64)
+    rimt = np.zeros((H_max + 1, 5, 2), dtype=np.float64)
     trig_nc = np.zeros((3, 5, 6), dtype=np.float64)
 
     snap_steps = _snapshot_steps(warmup, steps, n_snapshots)
@@ -1176,9 +1070,7 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
             scalars[23 + 2 * in_s0] += 1.0
             scalars[24 + 2 * in_s0] += rel_h
             nc = _n_crit(ws, h, offsets, u0, w, H, -1)
-            hist_sl[0, H0 - h0, in_s0] += 1.0
-            hist_Hh[0, H0, h0, in_s0] += 1.0
-            hist_slnc[0, H0 - h0, nc, in_s0] += 1.0
+            base[H0 - h0, nc, in_s0] += 1.0
             if h0 + 1 >= H0 and in_s0 == 0:
                 cat = 2 if _host_size_capped(ws, stride, u0, tail_cut) >= tail_cut else 1
 
@@ -1221,10 +1113,8 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
                 coarse_a[b, 0] += 1.0
                 coarse_a[b, 1] += fA
                 coarse_a[b, 2] += fS
-                coarse_a[b, 3] += fM
-                coarse_a[b, 4] += fq
 
-                if is_100 or is_tail:
+                if is_tail:
                     for i in range(av.n_seen):
                         u = ws.seen_list[i]
                         if ws.topp[u] == stamp:
@@ -1233,15 +1123,9 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
                         c = u - r * stride
                         if r < lo or r > hi or c < lo or c > hi:
                             continue
-                        hu = ws.h_pre[u]
-                        slack = H[u] - hu
                         in_s0 = 1 if ws.lab_pre[u] == 0 else 0
                         nc_u = _n_crit(ws, h, offsets, u, w, H, stamp)
-                        for j in range(1, 3):
-                            if (j == 1 and is_100) or (j == 2 and is_tail):
-                                hist_sl[j, slack, in_s0] += 1.0
-                                hist_Hh[j, H[u], hu, in_s0] += 1.0
-                                hist_slnc[j, slack, nc_u, in_s0] += 1.0
+                        rimt[H[u] - ws.h_pre[u], nc_u, in_s0] += 1.0
 
             aval_id += 1
             _stamp_clusters(ws, h, av.area, aval_id)
@@ -1250,7 +1134,7 @@ def run_kms(L, m_max, warmup, steps, n_snapshots, rng, w, H, h, coarse_edges, cs
             _add_cluster_snapshot(ws, L, csd_edges, csd_counts, snap_stats)
             next_snap += 1
 
-    return scalars, coarse_a, csd_counts, snap_stats, hist_sl, hist_Hh, hist_slnc, trig_nc
+    return scalars, coarse_a, csd_counts, snap_stats, base, rimt, trig_nc
 
 
 # ---------------------------------------------------------------------------
@@ -1410,47 +1294,28 @@ def _update_mosaic(ws, mos, h, offsets, n_seen):
     mos.n_free[0] = n_free
 
 
-# Columns of blk_stats
-(
-    B_D_S0, B_H_S0, B_N3_S0,                    # drops, sum h, #(h = 3) on S_0
-    B_D_C, B_H_C, B_N3_C,                       # ... on clusters
-    B_D_LH, B_H_LH, B_N3_LH,                    # ... on clusters >= 0.01 N
-    B_Q, B_S, B_T, B_A, B_M, B_M_GT_Q,          # sum q, S, triggers, sum A, max_nu, #(max_nu > q)
-    B_N100, B_M_OVER_Q100,                      # A >= 100: count, sum max_nu/q
-    B_RIM100, B_RIM100_S0, B_RIMT, B_RIMT_S0,   # core rim sites, those on S_0
-    B_N_C100, B_CONT_C100, B_COLL_C100, B_ENR_C100,      # cluster-triggered, A >= 100
-    B_N_LH100, B_CONT_LH100, B_COLL_LH100, B_ENR_LH100,  # large host, A >= 100
-    B_N_LH_Q1, B_COLL_LH_Q1, B_N_LH_QM, B_COLL_LH_QM,    # ... split by q = 1 and q > 1
-    B_N_LHT, B_CONT_LHT, B_COLL_LHT, B_ENR_LHT,          # large host, A >= 0.01 N
-) = range(37)
-N_BLOCK_COLS = 37
-
-
 @njit(cache=True)
-def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h, area_edges):
-    """Avalanche/host-cluster overlap and rim statistics in `n_blocks` consecutive blocks.
+def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h):
+    """Rim and host-cluster statistics in `n_blocks` consecutive blocks.
 
-    Overlap with the host cluster C: containment |A n C|/|A|, collapse |A n C|/|C| and
-    enrichment |A n C| N / (|A| |C|).  Requires `rng.seed_numba` (drop sites use Numba's
-    generator); `rng` supplies the Manna directions.
+    drop_hs, rimt_hs[block, h, in S_0]: core drops, and core rim sites of avalanches with
+      A >= 0.01 N.
+    host[block]: (drops, sum h) on S_0, the same on clusters, then for avalanches with
+      A >= 0.01 N from clusters C with |C| >= 0.01 N their number and the sum of |A n C|/|C|.
+    Requires `rng.seed_numba` (drop sites use Numba's generator); `rng` supplies the Manna
+    directions.
     """
     stride = L + 2
     N = L * L
     lo, hi = core_bounds(L)
     offsets = neighbor_offsets(L)
     tail_cut = max(1, N // 100)
-    cut_100 = min(100, max(10, N // 20))
     ws = uniform_workspace(L, rng)
     mos = make_mosaic(L)
-    n_abins = len(area_edges) - 1
 
-    blk = np.zeros((n_blocks, N_BLOCK_COLS), dtype=np.float64)
+    host_stats = np.zeros((n_blocks, 6), dtype=np.float64)
     drop_hs = np.zeros((n_blocks, 4, 2), dtype=np.float64)       # core drops by (h, in S_0)
-    rim100_hs = np.zeros((n_blocks, 4, 2), dtype=np.float64)     # core rim sites, A >= 100
     rimt_hs = np.zeros((n_blocks, 4, 2), dtype=np.float64)       # core rim sites, A >= 0.01 N
-    st_drop = np.zeros((5, 3), dtype=np.float64)                 # by host size: n, sum h, #(h = 3)
-    abin_rim_hs = np.zeros((n_abins, 4, 2), dtype=np.float64)
-    abin_misc = np.zeros((n_abins, 6), dtype=np.float64)         # n, rim, rim on host, S, A, max_nu
 
     for step in range(warmup + steps):
         r0 = np.random.randint(1, L + 1)
@@ -1461,22 +1326,11 @@ def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h, area_edges):
         s_host = mos.size[host] if host > 0 else 0
         rec = step >= warmup and lo <= r0 <= hi and lo <= c0 <= hi
         b = min(((step - warmup) * n_blocks) // steps, n_blocks - 1) if rec else 0
-        B = blk[b]
         if rec:
-            is_3 = 1.0 if h0 == 3 else 0.0
-            drop_hs[b, h0, 1 if host == 0 else 0] += 1.0
-            stratum = 0 if s_host == 0 else 1 + (s_host >= 100) + (s_host >= 1_000) + (s_host >= 10_000)
-            st_drop[stratum, 0] += 1.0
-            st_drop[stratum, 1] += float(h0)
-            st_drop[stratum, 2] += is_3
-            k = B_D_S0 if host == 0 else B_D_C
-            B[k] += 1.0
-            B[k + 1] += float(h0)
-            B[k + 2] += is_3
-            if s_host >= tail_cut:
-                B[B_D_LH] += 1.0
-                B[B_H_LH] += float(h0)
-                B[B_N3_LH] += is_3
+            in_s0 = 1 if host == 0 else 0
+            drop_hs[b, h0, in_s0] += 1.0
+            host_stats[b, 2 - 2 * in_s0] += 1.0
+            host_stats[b, 3 - 2 * in_s0] += float(h0)
 
         if h0 < 3:
             h[u0] = h0 + 1
@@ -1484,23 +1338,8 @@ def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h, area_edges):
         av = relax(rule, ws, h, offsets, u0)
         stamp = ws.stamp[0]
 
-        if rec:
-            fA, fS, fq, fM = float(av.area), float(av.S), float(av.q), float(av.max_nu)
-            is_100 = av.area >= cut_100
-            is_tail = av.area >= tail_cut
-            B[B_Q] += fq
-            B[B_S] += fS
-            B[B_T] += 1.0
-            B[B_A] += fA
-            B[B_M] += fM
-            if av.max_nu > av.q:
-                B[B_M_GT_Q] += 1.0
-            if is_100:
-                B[B_N100] += 1.0
-                B[B_M_OVER_Q100] += fM / fq
-
-            ab = find_bin(av.area, area_edges)
-            overlap, rim, rim_s0, rim_host = 0, 0, 0, 0
+        if rec and av.area >= tail_cut:
+            overlap = 0
             for i in range(av.n_seen):
                 u = ws.seen_list[i]
                 lab = ws.lab_pre[u]
@@ -1510,59 +1349,15 @@ def run_mosaic(L, rule, warmup, steps, n_blocks, rng, h, area_edges):
                     continue
                 r = u // stride
                 c = u - r * stride
-                if r < lo or r > hi or c < lo or c > hi:
-                    continue
-                in_s0 = 1 if lab == 0 else 0
-                rim += 1
-                rim_s0 += in_s0
-                if host > 0 and lab == host:
-                    rim_host += 1
-                hp = ws.h_pre[u]
-                abin_rim_hs[ab, hp, in_s0] += 1.0
-                if is_100:
-                    rim100_hs[b, hp, in_s0] += 1.0
-                if is_tail:
-                    rimt_hs[b, hp, in_s0] += 1.0
-            abin_misc[ab, 0] += 1.0
-            abin_misc[ab, 1] += float(rim)
-            abin_misc[ab, 2] += float(rim_host)
-            abin_misc[ab, 3] += fS
-            abin_misc[ab, 4] += fA
-            abin_misc[ab, 5] += fM
-            if is_100:
-                B[B_RIM100] += float(rim)
-                B[B_RIM100_S0] += float(rim_s0)
-            if is_tail:
-                B[B_RIMT] += float(rim)
-                B[B_RIMT_S0] += float(rim_s0)
-
-            if host > 0:
-                fs = float(s_host)
-                cont = float(overlap) / fA
-                coll = float(overlap) / fs
-                enr = (float(overlap) * float(N)) / (fA * fs)
-                large = s_host >= tail_cut
-                if is_100:
-                    _add_overlap(B, B_N_C100, cont, coll, enr)
-                    if large:
-                        _add_overlap(B, B_N_LH100, cont, coll, enr)
-                        k = B_N_LH_Q1 if av.q == 1 else B_N_LH_QM
-                        B[k] += 1.0
-                        B[k + 1] += coll
-                if is_tail and large:
-                    _add_overlap(B, B_N_LHT, cont, coll, enr)
+                if lo <= r <= hi and lo <= c <= hi:
+                    rimt_hs[b, ws.h_pre[u], 1 if lab == 0 else 0] += 1.0
+            if s_host >= tail_cut:
+                host_stats[b, 4] += 1.0
+                host_stats[b, 5] += float(overlap) / float(s_host)
 
         _update_mosaic(ws, mos, h, offsets, av.n_seen)
 
-    return blk, drop_hs, rim100_hs, rimt_hs, st_drop, abin_rim_hs, abin_misc
-
-
-@njit(cache=True)
-def _add_overlap(B, k, cont, coll, enr):
-    B[k] += 1.0
-    B[k + 1] += cont
-    B[k + 2] += coll
-    B[k + 3] += enr
+    return drop_hs, rimt_hs, host_stats
 
 
 @njit(cache=True)

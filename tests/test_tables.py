@@ -44,6 +44,25 @@ class ManuscriptTables(unittest.TestCase):
         self.assertEqual(rows[0][5:7], ["1.195 ± 0.012", "1.184 ± 0.011"])
         self.assertEqual(rows[1][5:7], ["1.364 ± 0.005", "1.366 ± 0.002"])
 
+    def test_text_numbers(self):
+        """A sample of the numbers quoted in the text, at least one per ensemble."""
+        got = {key: value for _, rows in analyze_tables.TABLES["text"](self.data)[1] for key, value in rows}
+        for key, value in {
+            "btw: P(q > 1)": "43.4 ± 0.2%",
+            "manna: <A | q > 1>": "49,262 ± 1,017",
+            "manna / percolation, s = 1–41": "0.86–1.01",
+            "btw: P(q > 1), clusters / S_0 at n_3 = 1–3": "1.7–2.4",
+            "beta_A at d > 16: all; n_3 = 2; n_3 = 3": "1.53 ± 0.01; 1.54 ± 0.02; 1.54 ± 0.05",
+            "L = 128: A/A_ctrl, permutation in S_0; recurrent": "1.98 ± 0.49; 0%",
+            "n_3 = 3, d = 1: P(q > 1), C_1–C_4": "67–78%",
+            "<|W1| | q > 1> in C_lg": "32,361",
+            "kms_undir: D_c": "1.873 ± 0.072",
+            "btw: |A n C| / |C|, A and |C| >= 0.01 N, all L": "52–57%",
+            "btw: |A n C_host| / |A|; / |C_host|": "43.6%; 85.7%",
+        }.items():
+            with self.subTest(quantity=key):
+                self.assertEqual(got[key], value)
+
 
 if __name__ == "__main__":
     unittest.main()

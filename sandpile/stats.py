@@ -48,8 +48,7 @@ COARSE_AREA_EDGES = np.array(
     dtype=np.int64,
 )
 FINE_AREA_EDGES = log_edges(5_000_000)
-FINE_S_EDGES = log_edges(2_000_000_000)
-CSD_EDGES = cluster_edges()            # static clusters and first-wave areas
+CSD_EDGES = cluster_edges()            # static clusters
 
 
 def bin_centers_and_widths(edges):
@@ -122,7 +121,7 @@ def fit_powerlaw_tau(edges, counts, x_min, x_max, min_count=5):
 def fit_conditional_SA(bin_stats, a_min, a_max, min_count):
     """Fit <S | A> ~ A^gamma on [a_min, a_max].  Returns (gamma, bins).
 
-    `bin_stats` columns: count, sum A, sum S, ...  The published fits use min_count = 20 for
+    `bin_stats` columns: count, sum A, sum S  The published fits use min_count = 20 for
     BTW and Manna and 10 for the KMS models.
     """
     cnt, A_sum, S_sum = (bin_stats[:, i].astype(np.float64) for i in range(3))

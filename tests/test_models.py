@@ -94,8 +94,7 @@ class Relaxation(unittest.TestCase):
     def test_mean_topplings_follow_green_function(self):
         rng = seed_xoshiro(1)
         h = init.sample_btw_recurrent(64, rng)
-        s = dyn.run_scaling(64, dyn.BTW, 0, 200_000, rng, h, stats.COARSE_AREA_EDGES, stats.FINE_AREA_EDGES,
-                            stats.FINE_S_EDGES)[0]
+        s = dyn.run_scaling(64, dyn.BTW, 0, 200_000, rng, h, stats.COARSE_AREA_EDGES, stats.FINE_AREA_EDGES)[0]
         self.assertLess(abs(s[4] / s[0] / stats.dirichlet_green_core(64) - 1.0), 0.05)
 
 

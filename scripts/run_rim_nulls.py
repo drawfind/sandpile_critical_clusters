@@ -10,8 +10,6 @@ Interventions run for BTW with L <= 512.
 import sys
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sandpile import archive
@@ -28,17 +26,14 @@ def simulate(cfg):
     rng = seed_xoshiro(cfg["seed"])
     L, manna = cfg["L"], cfg["model"] == "manna"
     h = init_manna(L, rng) if manna else sample_btw_recurrent(L, rng)
-    counts, halves, base, rim100, rimt, trig_n3, trig_h5, trig_dist, sums, diag = run_rim_nulls(
+    base, rimt, trig_n3, trig_h5, interv_area, interv_diag = run_rim_nulls(
         L, MANNA if manna else BTW, cfg["warmup"], cfg["steps"],
         PROBE_SNAPSHOTS if cfg["interventions"] else 0, PROBES_PER_SNAPSHOT, 400 if L <= 256 else 200, rng, h)
     record = {"trig_n3": trig_n3, "trig_h5": trig_h5}
-    for name, hist in (("base", base), ("rim100", rim100), ("rimt", rimt)):
+    for name, hist in (("base", base), ("rimt", rimt)):
         record.update({f"{name}_{field}": getattr(hist, field) for field in hist._fields})
-    if cfg["file"] == archive.RIM_MANNA_WAVE:
-        record["audit"] = np.concatenate([counts[:4], halves])
-    else:
-        record.update(event_counts=counts, trig_dist=trig_dist, do_interventions=cfg["interventions"],
-                      interv_sums=sums, interv_diag=diag)
+    if cfg["interventions"]:
+        record.update(interv_area=interv_area, interv_diag=interv_diag)
     return record
 
 

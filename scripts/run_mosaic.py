@@ -12,12 +12,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sandpile import archive, stats
+from sandpile import archive
 from sandpile.dynamics import BTW, MANNA, run_mosaic
 from sandpile.init import init_manna_legacy, sample_btw_recurrent_legacy
 from sandpile.rng import seed_numba, seed_xorshift
 
-FIELDS = ("blk_stats", "blk_drop_hs", "blk_rim100_hs", "blk_rimtail_hs", "st_drop_stats", "abin_rim_hs", "abin_misc")
+FIELDS = ("blk_drop_hs", "blk_rimtail_hs", "blk_host")
 
 
 def simulate(cfg):
@@ -25,8 +25,7 @@ def simulate(cfg):
     seed_numba(cfg["seed"])
     rng = seed_xorshift(cfg["seed"])
     h = init_manna_legacy(L, rng) if manna else sample_btw_recurrent_legacy(L)
-    out = run_mosaic(L, MANNA if manna else BTW, cfg["warmup"], cfg["steps"], cfg["n_blocks"], rng, h,
-                     stats.COARSE_AREA_EDGES)
+    out = run_mosaic(L, MANNA if manna else BTW, cfg["warmup"], cfg["steps"], cfg["n_blocks"], rng, h)
     return {"L": L, "N": L * L, "n_blocks": cfg["n_blocks"], **dict(zip(FIELDS, out))}
 
 

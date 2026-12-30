@@ -52,7 +52,7 @@ commands under [Simulations from scratch](#simulations-from-scratch). The script
 `data/`, or from the directory given with `--data-dir`. All ensembles together take more than 90 core hours.
 
 ```bash
-python scripts/analyze_tables.py        # all tables
+python scripts/analyze_tables.py        # all tables, and most numbers quoted in the text
 python scripts/make_figures.py          # all figures, to figures/ (add --pdf for PDF files)
 ```
 
@@ -74,7 +74,8 @@ python scripts/make_figures.py --fig 5
 ```
 
 `--table V` prints the exact weight counts and needs no archive. `--table audit` compares the mean topplings of
-the drop site with the Dirichlet Green's function.
+the drop site with the Dirichlet Green's function. `--table text` prints most numbers that the text and captions quote
+but no table lists.
 
 | Item | Archives | Command |
 |---|---|---|
@@ -86,6 +87,7 @@ the drop site with the Dirichlet Green's function.
 | Table VI | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VI` |
 | Table VII | `review_step2` | `analyze_tables.py --table VII` |
 | Table VIII | `collar_null_interv` | `analyze_tables.py --table VIII` |
+| Numbers in the text | all | `analyze_tables.py --table text` |
 | Fig. 1 | `btw_snapshot_L1024` | `make_figures.py --fig 1` |
 | Fig. 2 | `manna_snapshot_L1024` | `make_figures.py --fig 2` |
 | Fig. 3 | `table1_scaling_ensemble`, `fig4_static_csd`, `realspace_ensemble`, `collar_null_interv`, `review_step2`, `nbhd_null_L2048` | `make_figures.py --fig 3` |
@@ -150,6 +152,8 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
   the full grid.
 - Tests that compare with the manuscript's archives (every table cell, and bitwise equality of rerun
   L = 128 replicates) are skipped when the archives are not in `data/`. All other tests run without them.
+- The manuscript's archives also hold statistics that the article does not use. The runners no longer record them;
+  the scripts read both versions.
 - Ensembles 1–5 use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
   xorshift128+.
 - The manuscript's Manna runs of Ensemble 6 (`realspace_ensemble`, `manna_snapshot_L1024`) can be reproduced only
