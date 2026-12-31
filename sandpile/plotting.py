@@ -49,6 +49,13 @@ def format_L_axis(ax, Ls):
     ax.set_xlim(ticks[0] * 0.85, ticks[-1] * 1.18)
 
 
+def format_log_yaxis_plain(ax, ticks):
+    """Plain labels at `ticks` on an already logarithmic y axis."""
+    ax.yaxis.set_major_locator(FixedLocator(ticks))
+    ax.yaxis.set_major_formatter(FixedFormatter([f"{v:g}" for v in ticks]))
+    ax.yaxis.set_minor_locator(NullLocator())
+
+
 def format_log_yaxis_125(ax):
     """Logarithmic y axis with plain labels at 1, 2, 5 x 10^n and unlabeled minor ticks."""
     ax.set_yscale("log")

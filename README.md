@@ -90,7 +90,7 @@ but no table lists.
 | Fig. 1 | `btw_snapshot_L1024` | `make_figures.py --fig 1` |
 | Fig. 2 | `manna_snapshot_L1024` | `make_figures.py --fig 2` |
 | Fig. 3 | `table1_scaling_ensemble`, `fig4_static_csd`, `realspace_ensemble`, `collar_null_interv`, `review_step2`, `nbhd_null_L2048` | `make_figures.py --fig 3` |
-| Fig. 4 | `fig_beta_dS0`, `table1_scaling_ensemble` | `make_figures.py --fig 4` |
+| Fig. 4 | `fig_beta_dS0` | `make_figures.py --fig 4` |
 | Fig. 5 | `kms_balance_control` | `make_figures.py --fig 5` |
 
 ## Simulations from scratch

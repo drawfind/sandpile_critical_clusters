@@ -2,7 +2,7 @@
 """Draw the manuscript figures from the archives; nothing is simulated.
 
   1  btw_snapshot_L1024        2  manna_snapshot_L1024     3  btw_vs_manna_4panel
-  4  fig_beta_dS0              5  kms_balance_control
+  4  distance_collapse         5  kms_balance_control
 """
 
 import argparse
@@ -223,50 +223,48 @@ def btw_vs_manna_figure(data_dir):
 
 
 # ---------------------------------------------------------------------------
-# Fig. 4: scaling at fixed distance to S_0
+# Fig. 4: mean area by distance to S_0
 # ---------------------------------------------------------------------------
 
 def distance_figure(data_dir):
     _, runs = load_archive(os.path.join(data_dir, archive.DISTANCE))
-    _, scaling = load_archive(os.path.join(data_dir, archive.SCALING))
     dist = select(runs, "btw", "trig_dist")
     if len(dist) < 2:
         raise SystemExit("Fig. 4 needs at least two lattice sizes in " + archive.DISTANCE)
-    res = stats.distance_scaling(dist)
-    manna = {L: {r: s[3] / max(s[1], 1.0) for r, s in reps.items()}
-             for L, reps in select(scaling, "manna", "scalars").items()}
-    ref = stats.mean_std(stats.replicate_exponent(manna)[0])
+    sizes, area, overall = stats.distance_areas(dist)
+    x, _ = stats.distance_collapse(dist)["x"]
+    x = round(x, 1) if math.isfinite(x) else 0.6
 
-    fig, ax = pl.plt.subplots(figsize=(6.4, 4.7), constrained_layout=True)
-    for (mean, std), color, ls, lw, name in (
-        (res["overall"], pl.BLUE, "--", 1.35, "2D BTW overall"),
-        (ref, pl.RED, ":", 1.55, "2D Manna"),
+    def draw(ax, xs, values, **style):
+        """Mean and Std over replicates (axis 1)."""
+        mean, std = np.array([stats.mean_std(v) for v in values]).T
+        ax.errorbar(xs, mean, yerr=std, capsize=2.4, elinewidth=1.0, ms=4.8, **style)
+
+    fig, (ax_a, ax_b) = pl.plt.subplots(1, 2, figsize=(9.6, 4.1), constrained_layout=True)
+    for column, label, color, marker in (
+        (0, "$d = 0$ ($S_0$)", pl.BLACK, "v"), (1, "$d = 1$", "#440154", "o"),
+        (3, "$d = 3$–$4$", "#21918c", "s"), (5, "$d = 9$–$16$", "#5ec962", "D"),
     ):
-        ax.axhspan(mean - std, mean + std, color=color, alpha=0.12, zorder=1)
-        ax.axhline(mean, color=color, ls=ls, lw=lw, zorder=2,
-                   label=rf"{name} ($\beta_A = {mean:.2f} \pm {std:.2f}$)")
+        draw(ax_a, sizes, area[:, :, column], fmt=marker + "-", color=color, lw=1.4, label=label)
+    pl.format_L_axis(ax_a, sizes)
+    ax_a.set_yscale("log")
+    ax_a.set_xlabel("Lattice size $L$")
+    ax_a.set_ylabel(r"Mean area $\langle |A_t| \rangle(d, L)$")
+    ax_a.set_title("(a) Mean Area at Fixed Distance")
 
-    x = np.arange(len(res["bins"]), dtype=np.float64)
-    series = {k: np.array([b[k] for b in res["bins"]]) for k in ("all", "n2", "n3")}
-    faint = dict(mfc="white", lw=1.2, capsize=2.4, elinewidth=1.0, alpha=0.85, zorder=4)
-    ax.errorbar(x - 0.14, series["n2"][:, 0], yerr=series["n2"][:, 1], fmt="s--", color="#ff7f0e", ms=4.3,
-                label=r"2D BTW ($n_3 = 2$)", **faint)
-    ax.errorbar(x + 0.14, series["n3"][:, 0], yerr=series["n3"][:, 1], fmt="^:", color="#2ca02c", ms=4.6,
-                label=r"2D BTW ($n_3 = 3$)", **faint)
-    n_rep = min(len(reps) for reps in dist.values())
-    ax.errorbar(x, series["all"][:, 0], yerr=series["all"][:, 1], fmt="o-", color=pl.BLACK, ms=5.4, lw=1.85,
-                capsize=3.2, elinewidth=1.3, zorder=6, label=rf"2D BTW, all $n_3$ (Mean $\pm$ Std, $n={n_rep}$)")
-
-    ax.set_xticks(x)
-    ax.set_xticklabels((r"$0$ ($S_0$)", "1", "2", "3–4", "5–8", "9–16", ">16"), fontsize=9.0)
-    ax.set_xlim(-0.45, len(x) - 0.55)
-    lows = [float(np.nanmin(series[k][:, 0] - series[k][:, 1])) for k in ("all", "n3")]
-    ax.set_ylim(min(1.06, lows[0] - 0.08, lows[1] - 0.06), max(1.68, sum(res["overall"]) + 0.05))
-    ax.set_xlabel(r"Manhattan distance to nearest $S_0$ scar $d_{S_0}(i_0)$")
-    ax.set_ylabel(r"Area-scaling exponent $\beta_A(d_{S_0})$")
-    ax.set_title(rf"2D BTW ($L = {min(dist)}$–${max(dist)}$): Fixed-Distance Scaling $\beta_A(d_{{S_0}})$")
-    ax.legend(fontsize=7.8, loc="lower right", framealpha=0.94)
-    ax.grid(True, ls=":", alpha=0.45)
+    for i, L in enumerate(sizes):
+        color, marker = pl.SIZE_STYLES[i % len(pl.SIZE_STYLES)]
+        ratio = area[i, :, 1:6] / overall[i, :, None]
+        draw(ax_b, stats.DISTANCES / L ** x, ratio.T, fmt=marker, color=color, label=f"$L = {L}$")
+    ax_b.set_xscale("log")
+    ax_b.set_yscale("log")
+    pl.format_log_yaxis_plain(ax_b, (0.3, 0.4, 0.6, 1.0, 1.5))
+    ax_b.set_xlabel(rf"Rescaled distance $d / L^{{{x:.1f}}}$")
+    ax_b.set_ylabel(r"$\langle |A_t| \rangle(d, L) \,/\, \langle |A_t| \rangle(L)$")
+    ax_b.set_title("(b) Collapse for $d = 1$–$16$")
+    for ax in (ax_a, ax_b):
+        ax.legend(fontsize=8.2, framealpha=0.94)
+        ax.grid(True, ls=":", alpha=0.45)
     return fig
 
 
@@ -331,7 +329,7 @@ FIGURES = {
     1: ("btw_snapshot_L1024", lambda d: snapshot_figure(d, "btw"), {}),
     2: ("manna_snapshot_L1024", lambda d: snapshot_figure(d, "manna"), {}),
     3: ("btw_vs_manna_4panel", btw_vs_manna_figure, TIGHT),
-    4: ("fig_beta_dS0", distance_figure, TIGHT),
+    4: ("distance_collapse", distance_figure, TIGHT),
     5: ("kms_balance_control", kms_figure, TIGHT),
 }
 

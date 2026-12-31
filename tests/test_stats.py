@@ -46,6 +46,26 @@ class Stats(unittest.TestCase):
         self.assertEqual(stats.sign_flip_p([1, -1]), 1.0)
         np.testing.assert_allclose(stats.paired_ttest([1.0, 2.0, 3.0]), (3.4641016, 0.0741799), rtol=1e-6)
 
+    def test_distance_collapse(self):
+        """The rescaling exponent of synthetic areas is recovered, also at fixed n_3."""
+        rng, dist = np.random.default_rng(3), {}
+        for L in (128, 256, 512, 1024):
+            u = np.log(np.concatenate([[0.5], stats.DISTANCES, [30.0]]) / L ** 0.6)
+            for r in range(5):
+                cells = np.zeros((7, 5, 4))
+                cells[..., 0] = 1000.0
+                cells[..., 2] = 1000.0 * L ** 1.6 * np.exp(0.3 * u - 0.03 * u * u + 0.01 * rng.normal(size=7))[:, None]
+                dist.setdefault(L, {})[r] = cells
+        # the overall mean of these areas is not a power law of L, so normalize by hand
+        for L, reps in dist.items():
+            for cells in reps.values():
+                cells[6, :, 2] += 35_000.0 * L ** 1.6 / 5 - cells[..., 2].sum() / 5
+        for n3 in (None, 2):
+            fit = stats.distance_collapse(dist, n3)
+            self.assertAlmostEqual(fit["x"][0], 0.6, delta=0.03)
+            self.assertLess(fit["scatter"], 0.02)
+            self.assertGreater(fit["scatter_0"], 0.05)
+
     def test_green_function(self):
         L = 8
         lap = 4 * np.eye(L * L)

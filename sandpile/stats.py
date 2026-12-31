@@ -12,6 +12,7 @@ from collections import namedtuple
 import numpy as np
 from scipy import stats as sp_stats
 from scipy.ndimage import label as nd_label
+from scipy.optimize import least_squares
 
 NAN = float("nan")
 
@@ -314,30 +315,67 @@ def trigger_conditioned_beta(trig_by_L):
     }
 
 
-def distance_scaling(dist_by_L, min_count=10):
-    """beta_A at fixed distance to S_0 from dist_by_L[L][rep][distance, n_3, (n, n(q>1), sum A, ..)].
+# Geometric means of the closed distance bins 1, 2, 3-4, 5-8, 9-16 (columns 1 to 5)
+DISTANCES = np.sqrt([1.0, 4.0, 12.0, 40.0, 144.0])
 
-    Returns {"overall": (mean, Std), "bins": [{"all", "n2", "n3"}, ...]}; n2 and n3 restrict
-    to triggers with two or three h = 3 neighbors.
+
+def distance_areas(dist_by_L, n3=None):
+    """Mean areas from dist_by_L[L][rep][distance, n_3, (n, n(q > 1), sum A, ..)].
+
+    Returns (sizes, area[L, rep, distance], overall[L, rep]).  `n3` restricts area to
+    triggers with that many h = 3 neighbors; empty bins are NaN.
     """
-    def beta(select, floor):
-        values = {}
-        for L, reps in dist_by_L.items():
-            values[L] = {}
-            for r, td in reps.items():
-                n, A = select(td)
-                values[L][r] = float(A) / float(n) if n >= floor else NAN
-        return mean_std(replicate_exponent(values)[0])
+    sizes = sorted(dist_by_L)
+    reps = sorted(set.intersection(*(set(dist_by_L[L]) for L in sizes)))
+    data = np.array([[dist_by_L[L][r] for r in reps] for L in sizes], dtype=np.float64)
+    cells = data.sum(axis=3) if n3 is None else data[:, :, :, n3]
+    n = cells[..., 0]
+    area = np.divide(cells[..., 2], n, out=np.full(n.shape, NAN), where=n > 0.0)
+    return np.array(sizes), area, data[..., 2].sum(axis=(2, 3)) / data[..., 0].sum(axis=(2, 3))
 
-    n_bins = next(iter(next(iter(dist_by_L.values())).values())).shape[0]
-    bins = []
-    for b in range(n_bins):
-        bins.append({
-            "all": beta(lambda td: (np.sum(td[b, :, 0]), np.sum(td[b, :, 2])), min_count),
-            "n2": beta(lambda td: (td[b, 2, 0], td[b, 2, 2]), min_count),
-            "n3": beta(lambda td: (td[b, 3, 0], td[b, 3, 2]), min_count),
-        })
-    return {"overall": beta(lambda td: (np.sum(td[:, :, 0]), np.sum(td[:, :, 2])), 1), "bins": bins}
+
+def distance_exponent(dist_by_L, column, L_min=0, L_max=math.inf):
+    """beta_A (mean, Std) of one distance bin, fitted over L_min <= L <= L_max."""
+    sizes, area, _ = distance_areas(dist_by_L)
+    use = (sizes >= L_min) & (sizes <= L_max)
+    return mean_std([ols_loglog(sizes[use], a)[0] for a in area[use, :, column].T])
+
+
+def distance_collapse(dist_by_L, n3=None):
+    """Collapse of <A>(d, L) / <A>(L) for d = 1-16 onto f(d / L^x), with ln f quadratic in ln d.
+
+    Points are weighted by their SEM.  Returns {"x": (mean, Std) over replicates, "chi2",
+    "dof", "scatter", "scatter_0"}: the last four describe the fit to the replicate means;
+    scatter is the rms residual of ln f, and scatter_0 that at x = 0.  Values are NaN if the
+    data do not suffice.
+    """
+    sizes, area, overall = distance_areas(dist_by_L, n3)
+    y = np.log(area[:, :, 1:6] / overall[:, :, None])
+    n_rep = y.shape[1]
+    failed = {"x": (NAN, NAN), "chi2": NAN, "dof": 0, "scatter": NAN, "scatter_0": NAN}
+    if len(sizes) < 2 or n_rep < 2:
+        return failed
+    err = np.std(y, axis=1, ddof=1) / math.sqrt(n_rep)
+    ok = np.isfinite(err) & (err > 0.0)
+    dof = int(np.sum(ok)) - 4
+    if dof < 1:
+        return failed
+    log_L = np.broadcast_to(np.log(sizes / sizes[0])[:, None], ok.shape)[ok]
+    log_d = np.broadcast_to(np.log(DISTANCES), ok.shape)[ok]
+
+    def fit(values, x=None):
+        """(x, chi^2, rms residual); a given x is held fixed."""
+        def residual(p):
+            shift = p[3] if x is None else x
+            return values - np.polyval(p[:3], log_d - shift * log_L)
+        best = least_squares(lambda p: residual(p) / err[ok], np.zeros(4 if x is None else 3)).x
+        res = residual(best)
+        return best[-1], float(np.sum((res / err[ok]) ** 2)), float(np.sqrt(np.mean(res ** 2)))
+
+    mean = np.mean(y, axis=1)[ok]
+    _, chi2, scatter = fit(mean)
+    return {"x": mean_std([fit(y[:, r][ok])[0] for r in range(n_rep)]), "chi2": chi2, "dof": dof,
+            "scatter": scatter, "scatter_0": fit(mean, 0.0)[2]}
 
 
 def multiwave_probability(trig_reps, cat, min_pool=20, min_rep=5):

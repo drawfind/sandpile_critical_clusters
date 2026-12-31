@@ -439,11 +439,17 @@ def text_rims(data):
 
 def text_distance(data):
     by_L = select(data.records(archive.DISTANCE), "btw", "trig_dist")
-    res = stats.distance_scaling(by_L)
-    rows = [("beta_A, all triggers", fmt(res["overall"], ".2f"))]
-    rows += [(f"beta_A at {d}{label}", fmt(res["bins"][i][key], ".2f"))
-             for key, label in (("all", ""), ("n2", ", n_3 = 2"), ("n3", ", n_3 = 3"))
-             for i, d in ((0, "d = 0"), (-1, "d > 16"))]
+    overall = {L: {r: t[..., 2].sum() / t[..., 0].sum() for r, t in reps.items()} for L, reps in by_L.items()}
+    rows = [("beta_A, all triggers", fmt(exponent(overall), ".2f")),
+            ("beta_A at d = 0", fmt(stats.distance_exponent(by_L, 0), ".2f"))]
+    rows += [(f"beta_A at d = {d}, L <= 512; L >= 512", "; ".join(
+        fmt(stats.distance_exponent(by_L, column, *sizes), ".2f") for sizes in ((0, 512), (512,))))
+        for column, d in ((1, "1"), (5, "9–16"))]
+    for n3, label in ((None, "all triggers"), (2, "n_3 = 2"), (3, "n_3 = 3")):
+        c = stats.distance_collapse(by_L, n3)
+        rows += [(f"collapse, {label}: x", fmt(c["x"], ".2f")),
+                 (f"collapse, {label}: chi^2 / dof; scatter; scatter at x = 0",
+                  f"{c['chi2']:.0f} / {c['dof']}; {100 * c['scatter']:.0f}%; {100 * c['scatter_0']:.0f}%")]
     for L in (min(by_L), max(by_L)):
         n = np.sum(list(by_L[L].values()), axis=0)[..., 0].sum(axis=1)
         rows.append((f"L = {L}: share of triggers at d = 0; d > 16", f"{100 * n[0] / n.sum():.1f}%; {100 * n[-1] / n.sum():.1f}%"))
