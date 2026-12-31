@@ -63,7 +63,7 @@ class ManuscriptTables(unittest.TestCase):
             "<|W1| | q > 1> in C_lg": "32,361",
             "kms_undir: D_c": "1.873 ± 0.072",
             "btw: |A n C| / |C|, A and |C| >= 0.01 N, all L": "52–57%",
-            "btw: |A n C_host| / |A|; / |C_host|": "43.6%; 85.7%",
+            "btw: |A n C_host| / |A|": "43.6%",
             "btw: tau_c, s = 10–100; 10^4–10^5": "1.56 ± 0.01; 1.87 ± 0.05",
             "kms_undir: <A>, clusters / S_0 at n_crit = 1–3": "3.2–6.0",
             "kms_undir / kms_dir: <A>": "4.4",

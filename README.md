@@ -80,7 +80,7 @@ but no table lists.
 |---|---|---|
 | Table I | `table1_scaling_ensemble` | `analyze_tables.py --table I` |
 | Table II | `collar_null_interv`, `nbhd_null_L2048` | `analyze_tables.py --table II` |
-| Table III | `collar_null_interv`, `nbhd_null_L2048`, `kms_balance_control`, `table1_scaling_ensemble` | `analyze_tables.py --table III` |
+| Table III | `collar_null_interv`, `nbhd_null_L2048`, `kms_balance_control` | `analyze_tables.py --table III` |
 | Table IV | `table1_scaling_ensemble`, `fig4_static_csd`, `nbhd_null_L2048`, `kms_balance_control` (also reads `collar_null_interv`, `review_step2`) | `analyze_tables.py --table IV` |
 | Table V | none | `analyze_tables.py --table V` |
 | Table VI | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VI` |

@@ -149,9 +149,7 @@ def table_3(data):
         select(kms, "kms_undir", "trig_nc"), select(kms, "kms_dir", "trig_nc"))]
     rows = [[label] + [fmt(b[key]) for b in beta] for key, label in (
         ("all", "All"), ("c", "C"), ("s0", "S_0"), ("s0_reweighted", "S_0, reweighted"))]
-    manna = exponent(ratio(data.scalars("manna"), 3, 1))
-    return (f"Trigger-conditioned beta_A (Manna, all triggers: {fmt(manna)})",
-            [(["Triggers", "BTW", "kms_undir", "kms_dir"], rows)])
+    return "Trigger-conditioned beta_A", [(["Triggers", "BTW", "kms_undir", "kms_dir"], rows)]
 
 
 def table_4(data):
@@ -537,8 +535,7 @@ def text_snapshots(data):
                      for k in range(4) if np.any(on_rim & (h == k))) / np.sum(on_rim)
         rows += [(f"{model}: L; |C_host|; |A|; q", f"{L}; {int(z['s_init']):,}; {int(z['area']):,}; {int(z['q_root'])}"),
                  (f"{model}: largest cluster", f"{size.max():,}"),
-                 (f"{model}: |A n C_host| / |A|; / |C_host|",
-                  f"{100 * np.sum(toppled & host) / np.sum(toppled):.1f}%; {100 * np.sum(toppled & host) / max(np.sum(host), 1):.1f}%"),
+                 (f"{model}: |A n C_host| / |A|", f"{100 * np.sum(toppled & host) / np.sum(toppled):.1f}%"),
                  (f"{model}: S_0 share of the rim; ratio to the core", f"{100 * rim:.1f}%; {rim / np.mean(s0[core, core]):.2f}"),
                  (f"{model}: S_0 share of the rim over height-matched chance", f"{rim / chance:.2f}")]
     return rows
