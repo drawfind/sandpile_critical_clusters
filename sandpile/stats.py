@@ -271,36 +271,21 @@ def site_percolation_csd(p_occ, edges, seed, L_perc=1024, n_samples=400):
 
 
 # ---------------------------------------------------------------------------
-# Trigger strata, counterfactuals, distance scaling
+# Trigger strata, distance scaling
 # ---------------------------------------------------------------------------
 
 def stratum_mean_areas(trig):
-    """Mean areas by trigger stratum, with partial counterfactuals.
+    """Mean areas by trigger stratum: all triggers, clusters (c), S_0 and reweighted S_0.
 
-    trig[category, k, :6] holds n, n(q > 1), sum A, n(q = 1), sum A(q = 1), sum A(q > 1) for
-    categories S_0, small and large clusters; k is n_3 (BTW, Manna) or n_crit (KMS).
-      cf_n3: S_0 mean areas reweighted to the overall k distribution
-      cf1:   clusters get P(q > 1) of S_0 but keep their areas at given wave class
-      cf2:   clusters keep P(q > 1) but get the areas of S_0
+    trig[category, k, :3] holds n, n(q > 1), sum A for categories S_0, small and large
+    clusters; k is n_3 (BTW, Manna) or n_crit (KMS).  s0_reweighted averages the S_0 mean
+    areas over the k distribution of all triggers.
     """
-    cat = np.sum(trig[:, :, :6], axis=1)
+    cat = np.sum(trig[:, :, :3], axis=1)
     s0, c = cat[0], cat[1] + cat[2]
     n = s0[0] + c[0]
     if s0[0] <= 0.0:
         return None
-
-    def split(x):
-        """(P(q > 1), <A | q = 1>, <A | q > 1>)"""
-        return (
-            x[1] / x[0] if x[0] > 0 else 0.0,
-            x[4] / x[3] if x[3] > 0 else 0.0,
-            x[5] / x[1] if x[1] > 0 else 0.0,
-        )
-
-    w_s0, w_c = s0[0] / n, c[0] / n
-    A_s0 = s0[2] / s0[0]
-    p_s0, A_s0_q1, A_s0_qm = split(s0)
-    p_c, A_c_q1, A_c_qm = split(c)
 
     num = den = 0.0
     for k in range(trig.shape[1]):
@@ -313,54 +298,20 @@ def stratum_mean_areas(trig):
             num += trig[1, k, 2] + trig[2, k, 2]
         den += n_s0 + n_c
     return {
-        "w_s0": w_s0,
         "all": (s0[2] + c[2]) / n,
         "c": c[2] / c[0] if c[0] > 0 else NAN,
-        "s0": A_s0,
+        "s0": s0[2] / s0[0],
         "s0_reweighted": num / den,
-        "cf1": w_s0 * A_s0 + w_c * ((1.0 - p_s0) * A_c_q1 + p_s0 * A_c_qm),
-        "cf2": w_s0 * A_s0 + w_c * ((1.0 - p_c) * A_s0_q1 + p_c * A_s0_qm),
     }
 
 
-def surviving_gap(b_all, b_cf, ref):
-    """Percentage of the exponent gap to `ref` = (mean, Std) left in a counterfactual.
-
-    Returns (percentage, Std), with Std propagated from the replicate covariance, or NaN if
-    the gap is at most 0.05.
-    """
-    b_all, b_cf = np.asarray(b_all, dtype=np.float64), np.asarray(b_cf, dtype=np.float64)
-    ok = np.isfinite(b_all) & np.isfinite(b_cf)
-    if int(np.sum(ok)) < 2:
-        return NAN, NAN
-    b_all, b_cf = b_all[ok], b_cf[ok]
-    removed = b_all - b_cf
-    gap = float(np.mean(b_all)) - ref[0]
-    if gap <= 0.05:
-        return NAN, NAN
-    m_rem, s_rem = float(np.mean(removed)), float(np.std(removed, ddof=1))
-    s_all = float(np.std(b_all, ddof=1))
-    cov = float(np.cov(b_all, removed, ddof=1)[0, 1])
-    var = (
-        (s_rem / gap) ** 2
-        + (m_rem / gap ** 2) ** 2 * (s_all ** 2 + ref[1] ** 2)
-        - 2.0 * (m_rem / gap ** 3) * cov
-    )
-    return 100.0 * (float(np.mean(b_cf)) - ref[0]) / gap, 100.0 * math.sqrt(max(var, 0.0))
-
-
-def beta_decomposition(trig_by_L, ref):
-    """beta_A per stratum and counterfactual from trig_by_L[L][rep].
-
-    Returns ({key: ((mean, Std), (gap %, Std))}, {L: mean S_0 trigger weight}).
-    """
+def trigger_conditioned_beta(trig_by_L):
+    """beta_A (mean, Std) of every `stratum_mean_areas` entry from trig_by_L[L][rep]."""
     strata = {L: {r: stratum_mean_areas(t) for r, t in reps.items()} for L, reps in trig_by_L.items()}
-    slopes = {
-        key: replicate_exponent({L: {r: m[key] for r, m in reps.items()} for L, reps in strata.items()})[0]
-        for key in ("all", "c", "s0", "s0_reweighted", "cf1", "cf2")
+    return {
+        key: mean_std(replicate_exponent({L: {r: m[key] for r, m in reps.items()} for L, reps in strata.items()})[0])
+        for key in ("all", "c", "s0", "s0_reweighted")
     }
-    out = {key: (mean_std(b), surviving_gap(slopes["all"], b, ref)) for key, b in slopes.items()}
-    return out, {L: mean_std([m["w_s0"] for m in reps.values()])[0] for L, reps in strata.items()}
 
 
 def distance_scaling(dist_by_L, min_count=10):

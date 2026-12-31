@@ -3,7 +3,7 @@
 
   I     trigger-conditioned averages       V     weight counts c_k (exact)
   II    stopping-rim nulls, triggers       VI    conditional exponent gamma(L)
-  III   counterfactuals of beta_A          VII   first waves
+  III   trigger-conditioned beta_A         VII   first waves
   IV    four-model comparison              VIII  S_0 height interventions
   audit  measured topplings of the drop site against the exact Green's function
   text   most numbers quoted in the text and captions but not in a table
@@ -143,29 +143,15 @@ def table_2(data):
 
 
 def table_3(data):
-    manna = exponent(ratio(data.scalars("manna"), 3, 1))
-    kms_dir = exponent(ratio(data.scalars("kms_dir"), 3, 1))
     kms = data.records(archive.KMS)
-    results = {}
-    for model, trig, ref in (
-        ("btw", {L: {r: d["trig_n3"] for r, d in reps.items()} for L, reps in data.rim_records("btw").items()}, manna),
-        ("kms_undir", select(kms, "kms_undir", "trig_nc"), kms_dir),
-        ("kms_dir", select(kms, "kms_dir", "trig_nc"), kms_dir),
-    ):
-        results[model] = stats.beta_decomposition(trig, ref)[0]
-    rows = []
-    for key, label in (
-        ("all", "Observed (all triggers)"), ("c", "C-triggered (all C)"), ("s0", "S_0-triggered"),
-        ("s0_reweighted", "S_0 reweighted by n3 / n_crit"), ("cf1", "CF-1: replace P(q > 1 | C)"),
-        ("cf2", "CF-2: replace <|A| | q, C>"),
-    ):
-        row = [label]
-        for model in ("btw", "kms_undir"):
-            beta, gap = results[model][key]
-            row += [fmt(beta), "100%" if key == "all" else DASH if key == "c" else dashes(percent(gap, ".0f"))]
-        rows.append(row + [fmt(results["kms_dir"][key][0])])
-    return (f"Counterfactuals of beta_A (references: Manna {fmt(manna)}, kms_dir {fmt(kms_dir)})",
-            [(["Stratum", "BTW beta_A", "BTW gap", "undir beta_A", "undir gap", "dir beta_A"], rows)])
+    beta = [stats.trigger_conditioned_beta(trig) for trig in (
+        {L: {r: d["trig_n3"] for r, d in reps.items()} for L, reps in data.rim_records("btw").items()},
+        select(kms, "kms_undir", "trig_nc"), select(kms, "kms_dir", "trig_nc"))]
+    rows = [[label] + [fmt(b[key]) for b in beta] for key, label in (
+        ("all", "All"), ("c", "C"), ("s0", "S_0"), ("s0_reweighted", "S_0, reweighted"))]
+    manna = exponent(ratio(data.scalars("manna"), 3, 1))
+    return (f"Trigger-conditioned beta_A (Manna, all triggers: {fmt(manna)})",
+            [(["Triggers", "BTW", "kms_undir", "kms_dir"], rows)])
 
 
 def table_4(data):
