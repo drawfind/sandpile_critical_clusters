@@ -1,12 +1,12 @@
-# Persistent critical clusters in two-dimensional sandpiles
+# Critical clusters in two-dimensional sandpiles
 
 Simulation code, analysis code and simulation data for
 
-> H. Hoffmann, *Persistent critical clusters, toppling balance, and avalanche scaling in
+> H. Hoffmann, *Critical clusters, toppling balance, and avalanche scaling in
 > two-dimensional sandpiles* (submitted to Physical Review E).
 
 The code drives four sandpile models on open L × L lattices up to L = 2048 and tracks their
-persistent critical clusters, the connected regions that toppled in the same avalanche and
+critical clusters, the connected regions that toppled in the same avalanche and
 returned to their previous heights. Sites outside every cluster form the set S₀.
 
 | Model | Toppling rule |
@@ -26,7 +26,7 @@ sandpile/   rng.py       random number generators
 scripts/    run_*.py     simulations
             analyze_tables.py, make_figures.py
 tests/      unit tests and comparison with the manuscript tables
-data/       simulation output of the manuscript (.npz archives, 3.5 MB)
+data/       simulation output of the manuscript (.npz archives, 23 MB)
 figures/    created by make_figures.py (not included)
 ```
 
@@ -62,6 +62,7 @@ python scripts/analyze_tables.py --table I
 python scripts/analyze_tables.py --table II
 python scripts/analyze_tables.py --table III
 python scripts/analyze_tables.py --table IV
+python scripts/analyze_tables.py --table V
 python scripts/analyze_tables.py --table VI
 python scripts/analyze_tables.py --table VII
 python scripts/analyze_tables.py --table VIII
@@ -72,7 +73,7 @@ python scripts/make_figures.py --fig 4
 python scripts/make_figures.py --fig 5
 ```
 
-`--table V` prints the exact weight counts and needs no archive. `--table audit` compares the mean topplings of
+`--table VI` prints the exact weight counts and needs no archive. `--table audit` compares the mean topplings of
 the drop site with the Dirichlet Green's function. `--table text` prints most numbers that the text and captions quote
 but no table lists.
 
@@ -82,10 +83,10 @@ but no table lists.
 | Table II | `collar_null_interv`, `nbhd_null_L2048` | `analyze_tables.py --table II` |
 | Table III | `collar_null_interv`, `nbhd_null_L2048`, `kms_balance_control` | `analyze_tables.py --table III` |
 | Table IV | `table1_scaling_ensemble`, `fig4_static_csd`, `nbhd_null_L2048`, `kms_balance_control` (also reads `collar_null_interv`, `review_step2`) | `analyze_tables.py --table IV` |
-| Table V | none | `analyze_tables.py --table V` |
-| Table VI | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VI` |
-| Table VII | `review_step2` | `analyze_tables.py --table VII` |
-| Table VIII | `collar_null_interv` | `analyze_tables.py --table VIII` |
+| Table V | `border_sites` | `analyze_tables.py --table V` |
+| Table VI | none | `analyze_tables.py --table VI` |
+| Table VII | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VII` |
+| Table VIII | `review_step2` | `analyze_tables.py --table VIII` |
 | Numbers in the text | all | `analyze_tables.py --table text` |
 | Fig. 1 | `btw_snapshot_L1024` | `make_figures.py --fig 1` |
 | Fig. 2 | `manna_snapshot_L1024` | `make_figures.py --fig 2` |
@@ -108,7 +109,7 @@ python scripts/run_scaling.py --data-dir data_fresh --L 128 256 512 1024 2048 --
 # Ensemble 2: static clusters, 20 snapshots per run (fig4_static_csd.npz)
 python scripts/run_static_csd.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 100000 --snapshots 20
 
-# Ensemble 3: stopping-rim nulls, trigger conditioning, interventions
+# Ensemble 3: stopping-rim nulls, trigger conditioning
 # (collar_null_interv.npz, nbhd_null_L2048.npz, review_step2.npz) and distance runs (fig_beta_dS0.npz)
 python scripts/run_rim_nulls.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 200000
 python scripts/run_distance.py --data-dir data_fresh --L 128 256 512 1024 2048 --reps 5 --steps 200000
@@ -127,6 +128,10 @@ python scripts/run_snapshots.py --data-dir data_fresh --L 1024 --warmup 204800
 # Auxiliary runs: unchanged heights, local balance and merged clusters in Manna and directed KMS
 # (mechanism_checks.npz)
 python scripts/run_mechanisms.py --data-dir data_fresh --L 128 256 512 --reps 5 --steps 50000
+
+# Border runs: S_0 sites that lost or gained grains, and the time
+# since sites were last touched (border_sites.npz)
+python scripts/run_borders.py --data-dir data_fresh --models btw kms_undir --L 128 256 512 1024 2048 --reps 5 --steps 200000
 
 python scripts/analyze_tables.py --data-dir data_fresh
 python scripts/make_figures.py --data-dir data_fresh --out-dir figures
@@ -149,6 +154,7 @@ hours for the whole ensemble, as recorded in the manuscript runs:
 | `run_kms.py` | 1.9 (undirected), 2.1–2.6 (directed) | 25 |
 | `run_mosaic.py`, `run_snapshots.py` | not recorded | not recorded |
 | `run_mechanisms.py` | 1 minute (L = 512) | 0.1 |
+| `run_borders.py` | 1.5 (BTW), 0.9 (undirected KMS) | 15 |
 
 **Memory.** About 0.5 GB per process at L = 2048. `--workers` sets the number of processes and
 defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
@@ -161,7 +167,10 @@ defaults to the number of CPU cores, so allow 0.5 GB per core or lower it.
   L = 128 replicates) use the archives in `data/` and are skipped if these are missing.
 - The manuscript's archives also hold statistics that the article does not use. The runners no longer record them;
   the scripts read both versions.
-- Ensembles 1–5 and the auxiliary runs use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
+- The BTW runs of Ensemble 3 up to L = 512 also swap heights in S_0 and compare the avalanches that follow. The result
+  was inconclusive and is not in the article. The code stays because it draws random numbers, which the published runs
+  depend on.
+- Ensembles 1–5, the auxiliary runs and the border runs use xoshiro256** seeded by splitmix64. Ensemble 6 uses NumPy/Numba generators and
   xorshift128+.
 - The manuscript's Manna runs of Ensemble 6 (`realspace_ensemble`, `manna_snapshot_L1024`) can be reproduced only
   statistically: the original program dropped unused random bits at intervals that depended on
@@ -182,7 +191,7 @@ Required Notice: Copyright 2026 Heiko Hoffmann
 ```bibtex
 @article{Hoffmann_sandpiles,
   author  = {Hoffmann, Heiko},
-  title   = {Persistent critical clusters, toppling balance, and avalanche scaling in two-dimensional sandpiles},
+  title   = {Critical clusters, toppling balance, and avalanche scaling in two-dimensional sandpiles},
   journal = {Physical Review E},
   year    = {to be added},
   doi     = {to be added}

@@ -881,8 +881,8 @@ def _run_interventions(L, h, ws, probes_per_snap, max_burn_checks, rng,
     C, without and with burning tests.  Triggers are core cluster sites with h = 3; a probe
     is skipped where the modification changed the trigger height.
 
-    The article does not use the last two modifications (S_0 with C).  They stay because they
-    draw random numbers: without them the BTW runs up to L = 512 would take another course.
+    The article does not use these probes.  They stay because they draw random numbers: without
+    them the BTW runs up to L = 512 would take another course.
 
     areas[m]: probes, sum A, sum A of the paired control probes
     diag[m]: snapshots, #recurrent, sum of changed fractions
@@ -1552,3 +1552,100 @@ def run_mechanisms(L, rule, warmup, steps, n_snapshots, rng, h, ws, H, csd_edges
                 ws.label[u] = tracked[u]
             next_snap += 1
     return unchanged, top_site, cluster_sites, all_sites, csd_counts, csd_merged, snap_stats
+
+
+# ---------------------------------------------------------------------------
+# Border runs: S_0 sites that lost or gained grains, lifetimes
+# ---------------------------------------------------------------------------
+
+@njit(cache=True)
+def _box3_code(ws, h, stride, u, stamp):
+    """Heights (0-3) of the 3 x 3 box around u as a base-4 number, u first, before avalanche `stamp`."""
+    code = _height_before(ws, h, u, stamp)
+    for dr in (-stride, 0, stride):
+        for dc in (-1, 0, 1):
+            if dr != 0 or dc != 0:
+                code = 4 * code + _height_before(ws, h, u + dr + dc, stamp)
+    return code
+
+
+@njit(cache=True)
+def run_borders(L, rule, warmup, steps, n_snapshots, rng, h, ws, H, age_edges):
+    """Stopping rims, stopping of reached sites and ages by the last change of each site.
+
+    Site types, set by the last avalanche that touched the site: 0 = cluster (toppled, height
+    unchanged), 1 = S_0 that lost grains, 2 = S_0 that gained grains (which includes every
+    untoppled rim site), 3 = not touched yet.  `ws` needs weights and thresholds for every
+    rule (unit weights and H = 4 for BTW and Manna).  All sites are core sites; avalanches are
+    core-triggered with A >= 0.01 N.
+
+    Returns (base, rim, reached, base_box, rim_box, ages, tail).
+    base[H - h, n_crit, type]: all sites, summed over `n_snapshots` snapshots.
+    rim[H - h, n_crit, type]: untoppled rim sites.
+    reached[H - h, type, 0 or 1]: touched sites other than the drop site that toppled (0) or
+      stopped (1).
+    base_box, rim_box[code, type]: the same as base and rim by the heights of the 3 x 3 box
+      (see `_box3_code`); empty for the KMS models, whose heights are not limited to 0-3.
+    ages[type, bin]: driving steps since the site was last touched, plus 1, at the snapshots.
+    tail: number of avalanches.
+    """
+    stride = L + 2
+    lo, hi = core_bounds(L)
+    offsets = neighbor_offsets(L)
+    tail_cut = max(1, L * L // 100)
+    n_slack = 17
+    n_box = 0 if rule == KMS else 4 ** 9
+    site_type = np.full(stride * stride, 3, dtype=np.int8)
+    touched = np.zeros(stride * stride, dtype=np.int64)
+    base = np.zeros((n_slack, 5, 4), dtype=np.float64)
+    rim = np.zeros((n_slack, 5, 4), dtype=np.float64)
+    reached = np.zeros((n_slack, 4, 2), dtype=np.float64)
+    base_box = np.zeros((n_box, 4), dtype=np.float64)
+    rim_box = np.zeros((n_box, 4), dtype=np.float64)
+    ages = np.zeros((4, len(age_edges) - 1), dtype=np.float64)
+    tail = 0
+    snap_steps = _snapshot_steps(warmup, steps, n_snapshots)
+    next_snap = 0
+    for step in range(1, warmup + steps + 1):
+        r0 = rand_int(rng, L) + 1
+        c0 = rand_int(rng, L) + 1
+        u0 = r0 * stride + c0
+        if h[u0] + 1 < H[u0]:
+            h[u0] += 1
+        else:
+            av = relax(rule, ws, h, offsets, u0)
+            stamp = ws.stamp[0]
+            if step > warmup and av.area >= tail_cut and lo <= r0 <= hi and lo <= c0 <= hi:
+                tail += 1
+                for i in range(av.n_seen):
+                    u = ws.seen_list[i]
+                    r = u // stride
+                    c = u - r * stride
+                    if u == u0 or r < lo or r > hi or c < lo or c > hi:
+                        continue
+                    slack = H[u] - ws.h_pre[u]
+                    if ws.topp[u] == stamp:
+                        reached[slack, site_type[u], 0] += 1.0
+                        continue
+                    reached[slack, site_type[u], 1] += 1.0
+                    rim[slack, _n_crit(ws, h, offsets, u, ws.w, H, stamp), site_type[u]] += 1.0
+                    if n_box > 0:
+                        rim_box[_box3_code(ws, h, stride, u, stamp), site_type[u]] += 1.0
+            for i in range(av.n_seen):
+                u = ws.seen_list[i]
+                touched[u] = step
+                if ws.topp[u] != stamp or h[u] > ws.h_pre[u]:
+                    site_type[u] = 2
+                else:
+                    site_type[u] = 0 if h[u] == ws.h_pre[u] else 1
+
+        while next_snap < len(snap_steps) and step == snap_steps[next_snap]:
+            for r in range(lo, hi + 1):
+                for c in range(lo, hi + 1):
+                    u = r * stride + c
+                    base[H[u] - h[u], _n_crit(ws, h, offsets, u, ws.w, H, -1), site_type[u]] += 1.0
+                    if n_box > 0:
+                        base_box[_box3_code(ws, h, stride, u, -1), site_type[u]] += 1.0
+                    ages[site_type[u], find_bin(step - touched[u] + 1, age_edges)] += 1.0
+            next_snap += 1
+    return base, rim, reached, base_box, rim_box, ages, tail

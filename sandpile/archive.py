@@ -33,6 +33,7 @@ DISTANCE = "fig_beta_dS0.npz"
 KMS = "kms_balance_control.npz"
 MOSAIC = "realspace_ensemble.npz"
 MECHANISMS = "mechanism_checks.npz"          # auxiliary runs of Manna and directed KMS
+BORDERS = "border_sites.npz"                # S_0 split by lost and gained grains, ages
 SNAPSHOT = {"btw": "btw_snapshot_L1024.npz", "manna": "manna_snapshot_L1024.npz"}
 
 _KEY = re.compile(r"^(btw|manna|kms_undir|kms_dir)_L(\d+)(?:_r(\d+))?_(.+)$")

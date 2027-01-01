@@ -1,16 +1,14 @@
-"""Binning grids, regressions, conditioned nulls and significance tests.
+"""Binning grids, regressions, conditioned nulls and stopping probabilities.
 
 Uncertainties are sample standard deviations over replicates (ddof = 1) unless a name says
 SEM.  Bin edges, fit windows and minimum counts enter the published numbers; do not change
 the defaults.
 """
 
-import itertools
 import math
 from collections import namedtuple
 
 import numpy as np
-from scipy import stats as sp_stats
 from scipy.ndimage import label as nd_label
 from scipy.optimize import least_squares
 
@@ -50,6 +48,7 @@ COARSE_AREA_EDGES = np.array(
 )
 FINE_AREA_EDGES = log_edges(5_000_000)
 CSD_EDGES = cluster_edges()            # static clusters
+AGE_EDGES = log_edges(10_000_000)      # driving steps since a site was last touched
 
 
 def bin_centers_and_widths(edges):
@@ -215,6 +214,37 @@ def summarize_nulls(pairs, min_base=10.0):
     rows = np.asarray([eval_conditioned_null(b, r, min_base) for b, r in pairs])
     rows = rows * np.array([100.0, 100.0, 1.0, 100.0, 1.0, 1.0, 100.0])
     return NullResult(*(mean_std(rows[:, i]) for i in range(7)))
+
+
+def border_null(base, rim, kind, min_base=10.0):
+    """`eval_conditioned_null` for one site type of `run_borders` against all other sites.
+
+    `base` and `rim` count sites by conditioning stratum, last axis = site type.
+    """
+    def split(counts):
+        counts = counts.reshape(-1, counts.shape[-1])
+        return np.column_stack([np.sum(counts, axis=1) - counts[:, kind], counts[:, kind]])
+
+    return eval_conditioned_null(split(base), split(rim), min_base)
+
+
+def stopping_probabilities(reached, kind, min_sites=20):
+    """P(stop) of reached sites of one type, and of cluster sites at the same distance to threshold.
+
+    `reached[H - h, type, 0 or 1]` counts sites that toppled (0) or stopped (1); type 0 is
+    clusters.  Cluster sites are reweighted to the H - h distribution of `kind`.
+    """
+    n = np.sum(reached, axis=2)
+    keep = (n[:, 0] >= min_sites) & (n[:, kind] > 0)
+    w = n[keep, kind] / np.sum(n[keep, kind])
+    return tuple(float(np.sum(w * reached[keep, k, 1] / n[keep, k])) for k in (kind, 0))
+
+
+def median_age(ages, edges):
+    """Median of (age + 1) histogrammed in `edges`, minus 1; log-linear within the median bin."""
+    cdf = np.concatenate([[0.0], np.cumsum(ages) / np.sum(ages)])
+    b = int(np.searchsorted(cdf, 0.5)) - 1
+    return float(edges[b] * (edges[b + 1] / edges[b]) ** ((0.5 - cdf[b]) / (cdf[b + 1] - cdf[b]))) - 1.0
 
 
 def _single_site_null(drop_hs, rim_hs):
@@ -394,33 +424,3 @@ def multiwave_probability(trig_reps, cat, min_pool=20, min_rep=5):
         means.append(m)
         stds.append(s)
     return np.asarray(xs, dtype=np.float64), np.asarray(means), np.asarray(stds)
-
-
-# ---------------------------------------------------------------------------
-# Paired tests
-# ---------------------------------------------------------------------------
-
-def paired_ttest(diffs):
-    """(t, two-sided p) of paired differences against zero."""
-    arr = np.asarray(diffs, dtype=np.float64)
-    n = len(arr)
-    if n < 2:
-        return NAN, NAN
-    s = float(np.std(arr, ddof=1))
-    if s <= 0.0:
-        return (math.inf, 0.0) if np.mean(arr) != 0.0 else (0.0, 1.0)
-    t = float(np.mean(arr)) / (s / math.sqrt(n))
-    return t, float(2.0 * sp_stats.t.sf(abs(t), df=n - 1))
-
-
-def sign_flip_p(diffs):
-    """Exact two-sided sign-flip permutation p-value of the mean (all 2^n sign patterns)."""
-    arr = np.asarray(diffs, dtype=np.float64)
-    if len(arr) == 0:
-        return NAN
-    if len(arr) > 20:
-        raise ValueError("exact enumeration is limited to 20 pairs")
-    observed = abs(float(np.mean(arr)))
-    hits = sum(abs(float(np.mean(arr * np.asarray(s)))) >= observed - 1e-12
-               for s in itertools.product((-1.0, 1.0), repeat=len(arr)))
-    return hits / 2 ** len(arr)

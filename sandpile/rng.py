@@ -1,7 +1,7 @@
 """Numba-compatible pseudo-random generators.
 
 Ensembles 1-5 and the auxiliary runs use xoshiro256** (state: 4 x uint64) seeded through splitmix64.
-Ensemble 6 (persistent mosaics and snapshots) predates that choice.  It draws drop
+Ensemble 6 (mosaics and snapshots) predates that choice.  It draws drop
 sites and Wilson walks from Numba's own Mersenne Twister, and Manna initial heights and
 grain directions from xorshift128+ (state: 2 x uint64).  Both are kept because changing a
 generator would change every archived trajectory.

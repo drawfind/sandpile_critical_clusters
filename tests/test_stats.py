@@ -41,10 +41,14 @@ class Stats(unittest.TestCase):
         r = stats.eval_conditioned_null(np.array([[80.0, 20.0]]), np.array([[50.0, 50.0]]))
         np.testing.assert_allclose((r.E_rim, r.eta_rim, r.or_mh), (2.5, 0.375, 4.0))
 
-    def test_paired_tests(self):
-        self.assertEqual(stats.sign_flip_p([1, 2, 3, 4, 5]), 2 / 32)
-        self.assertEqual(stats.sign_flip_p([1, -1]), 1.0)
-        np.testing.assert_allclose(stats.paired_ttest([1.0, 2.0, 3.0]), (3.4641016, 0.0741799), rtol=1e-6)
+    def test_border_statistics(self):
+        base = np.array([[80.0, 15.0, 5.0], [60.0, 30.0, 10.0]])
+        r = stats.border_null(base, np.array([[10.0, 10.0, 0.0], [10.0, 10.0, 0.0]]), 1)
+        np.testing.assert_allclose((r.phi_obs, r.phi_null), (0.5, 0.225))
+        # clusters stop in 10% and 20% of visits; type 1 is reached three times as often in stratum 1
+        reached = np.array([[[90.0, 10.0], [50.0, 50.0]], [[80.0, 20.0], [150.0, 150.0]]])
+        np.testing.assert_allclose(stats.stopping_probabilities(reached, 1), (0.5, 0.175))
+        self.assertAlmostEqual(stats.median_age(np.array([1.0, 2.0, 1.0]), np.array([1.0, 2.0, 8.0, 9.0])), 3.0)
 
     def test_distance_collapse(self):
         """The rescaling exponent of synthetic areas is recovered, also at fixed n_3."""

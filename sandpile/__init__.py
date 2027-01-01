@@ -1,1 +1,1 @@
-"""Two-dimensional sandpiles with persistent critical clusters: simulation and analysis."""
+"""Two-dimensional sandpiles with critical clusters: simulation and analysis."""

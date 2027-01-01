@@ -11,7 +11,7 @@ import analyze_tables
 from sandpile import archive
 
 EXPECTED = json.loads((Path(__file__).parent / "manuscript_tables.json").read_text())
-LABEL_COLUMNS = {"I": 2, "II": 2, "III": 1, "IV": 1, "V": 1, "VI": 2, "VII": 1, "VIII": 1}
+LABEL_COLUMNS = {"I": 2, "II": 2, "III": 1, "IV": 1, "V": 2, "VI": 1, "VII": 2, "VIII": 1}
 
 
 def numbers(cell):
@@ -27,7 +27,7 @@ class ManuscriptTables(unittest.TestCase):
     def test_cells(self):
         for table, expected in EXPECTED.items():
             _, parts = analyze_tables.TABLES[table](self.data)
-            if table == "VI":
+            if table == "VII":
                 parts = parts[:1]                        # the second part holds the footnote values
             rows = [row[LABEL_COLUMNS[table]:] for _, part in parts for row in part]
             self.assertEqual(len(rows), len(expected), table)
@@ -39,8 +39,8 @@ class ManuscriptTables(unittest.TestCase):
                     with self.subTest(table=table, row=i, column=j):
                         self.assertEqual(numbers(g), numbers(w))
 
-    def test_table_vi_footnote(self):
-        rows = analyze_tables.TABLES["VI"](self.data)[1][1][1]
+    def test_table_vii_footnote(self):
+        rows = analyze_tables.TABLES["VII"](self.data)[1][1][1]
         self.assertEqual(rows[0][5:7], ["1.195 ± 0.012", "1.184 ± 0.011"])
         self.assertEqual(rows[1][5:7], ["1.364 ± 0.005", "1.366 ± 0.002"])
 
@@ -60,7 +60,6 @@ class ManuscriptTables(unittest.TestCase):
             "collapse, all triggers: chi^2 / dof; scatter; scatter at x = 0": "29 / 21; 4%; 28%",
             "collapse, n_3 = 2: x": "0.57 ± 0.05",
             "collapse, n_3 = 3: x": "0.67 ± 0.08",
-            "L = 128: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps": "4 of 5",
             "n_3 = 3, d = 1–2: N, C_2–C_4": "191–382",
             "<|W1| | q > 1> in C_lg": "32,361",
             "kms_undir: D_c": "1.873 ± 0.072",
@@ -73,6 +72,9 @@ class ManuscriptTables(unittest.TestCase):
             "kms_dir, L = 512: cluster sites that are balanced": "12.9 ± 0.2%",
             "manna, L = 512, touching clusters merged: ratio to percolation, s = 1–10": "0.97–1.00",
             "manna, L = 512: clusters lost by merging": "1.9%",
+            "btw, L = 2048: median age, S_0": "59.6 ± 9.2",
+            "btw: excess of lost-grain sites explained by 3 x 3 heights, by L": "17%; 13%; 9%; 6%; 5%",
+            "kms_undir: P_stop, S_0 that gained grains / clusters, all L": "1.3–2.0",
             "manna, L = 512: toppled sites with unchanged height": "31.2 ± 0.0%",
         }.items():
             with self.subTest(quantity=key):

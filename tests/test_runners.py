@@ -14,6 +14,7 @@ from tests import DATA
 
 import analyze_tables
 import make_figures
+import run_borders
 import run_distance
 import run_first_wave
 import run_kms
@@ -67,7 +68,8 @@ class Runners(unittest.TestCase):
         """Short runs of all ensembles, then every table and figure from the new archives."""
         data = self.tmp / "data"
         common = ["--data-dir", data, "--L", 24, 32, "--steps", 3000, "--warmup", 500, "--workers", 2]
-        for runner in (run_scaling, run_static_csd, run_rim_nulls, run_distance, run_first_wave, run_kms, run_mechanisms):
+        for runner in (run_scaling, run_static_csd, run_rim_nulls, run_distance, run_first_wave, run_kms, run_mechanisms,
+                       run_borders):
             call(runner, *common, "--reps", 2)
         call(run_mosaic, *common)
         call(run_snapshots, "--data-dir", data, "--L", 64, "--warmup", 2000)
@@ -76,6 +78,24 @@ class Runners(unittest.TestCase):
             (data / name.replace("1024", "64")).rename(data / name)
         call(make_figures, "--data-dir", data, "--out-dir", self.tmp / "figures")
         self.assertEqual(len(list((self.tmp / "figures").glob("*.png"))), 5)
+
+    def test_border_records(self):
+        """Every touched site is counted once, and rims agree between the three stratifications."""
+        call(run_borders, "--data-dir", self.tmp, "--L", 24, "--reps", 1, "--steps", 3000, "--warmup", 2000,
+             "--workers", 2)
+        shared, records = archive.load_archive(self.tmp / archive.BORDERS)
+        self.assertEqual({key[0] for key in records}, set(run_borders.MODELS))
+        for (model, L, _), rec in records.items():
+            with self.subTest(model=model):
+                self.assertGreater(rec["tail"], 0)
+                self.assertEqual(rec["ages"].shape[1], len(shared["age_edges"]) - 1)
+                np.testing.assert_array_equal(rec["rim"].sum(1), rec["reached"][:, :, 1])
+                np.testing.assert_array_equal(rec["base"].sum((0, 1)), rec["ages"].sum(1))
+                self.assertEqual(rec["rim"][1, 1:].sum(), 0)     # one grain below threshold: must topple
+                self.assertEqual("rim_box" in rec, model in ("btw", "manna"))
+                if "rim_box" in rec:
+                    np.testing.assert_array_equal(rec["rim_box"].sum(0), rec["rim"].sum((0, 1)))
+                    np.testing.assert_array_equal(rec["base_box"].sum(0), rec["base"].sum((0, 1)))
 
     def test_existing_records_are_kept(self):
         options = ["--data-dir", self.tmp, "--L", 24, "--reps", 1, "--warmup", 100, "--workers", 1]

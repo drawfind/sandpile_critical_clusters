@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Compute the manuscript tables from the archives; nothing is simulated.
 
-  I     trigger-conditioned averages       V     weight counts c_k (exact)
-  II    stopping-rim nulls, triggers       VI    conditional exponent gamma(L)
-  III   trigger-conditioned beta_A         VII   first waves
-  IV    four-model comparison              VIII  S_0 height interventions
+  I     trigger-conditioned averages       V     border sites that lost or gained grains
+  II    stopping-rim nulls, triggers       VI    weight counts c_k (exact)
+  III   trigger-conditioned beta_A         VII   conditional exponent gamma(L)
+  IV    four-model comparison              VIII  first waves
   audit  measured topplings of the drop site against the exact Green's function
   text   most numbers quoted in the text and captions but not in a table
 """
@@ -20,7 +20,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sandpile import archive, stats
 from sandpile.archive import fmt, select
-from sandpile.dynamics import INTERV_NAMES
 from sandpile.stats import mean_std, replicate_exponent
 
 DASH = "—"
@@ -197,7 +196,28 @@ def table_4(data):
     return "Four-model comparison", [(["Observable", "BTW", "kms_undir", "kms_dir", "Manna"], rows)]
 
 
-def table_5(_data):
+def border_shares(reps, kind, base="base", rim="rim"):
+    """Observed and matched shares of one border type on the stopping rim in percent, as (mean, Std)."""
+    nulls = [stats.border_null(r[base], r[rim], kind) for r in reps]
+    return [mean_std([100 * getattr(x, field) for x in nulls]) for field in ("phi_obs", "phi_null")]
+
+
+def table_5(data):
+    """Site types of `run_borders`: 0 = cluster, 1 = S_0 that lost grains, 2 = S_0 that gained grains."""
+    rows = []
+    for model in ("btw", "kms_undir"):
+        for i, (L, reps) in enumerate(select(data.records(archive.BORDERS), model).items()):
+            reps = list(reps.values())
+            p = 100 * np.array([stats.stopping_probabilities(r["reached"], 1) for r in reps])
+            rows.append([model if i == 0 else "", str(L)]
+                        + [fmt(x, ".2f") for kind in (1, 2) for x in border_shares(reps, kind)]
+                        + [fmt(mean_std(x), ".2f") for x in (p[:, 0], p[:, 1], p[:, 0] / p[:, 1])])
+    return ("Stopping on S_0 sites that lost or gained grains",
+            [(["Model", "L", "lost: phi_obs (%)", "phi_null (%)", "gained: phi_obs (%)", "phi_null (%)",
+               "P_stop lost (%)", "P_stop C (%)", "ratio"], rows)])
+
+
+def table_6(_data):
     counts = np.ones(1, dtype=np.int64)
     for _ in range(4):                                   # four weights, uniform on {1, 2, 3, 4}
         counts = np.convolve(counts, [0, 1, 1, 1, 1])
@@ -205,7 +225,7 @@ def table_5(_data):
     return "Weight configurations giving H = k", [(["k"] + [str(k) for k in ks], [["c_k"] + [str(counts[k]) for k in ks]])]
 
 
-def table_6(data):
+def table_7(data):
     rows, Ls, notes = [], [], []
     for model in ("btw", "kms_undir", "kms_dir", "manna"):
         kms = model.startswith("kms")
@@ -237,7 +257,7 @@ def table_6(data):
 DISTANCES = ("0 (S_0)", "1", "2", "3–4", "5–8", "9–16", "> 16")     # Manhattan distance to S_0
 
 
-def table_7(data):
+def table_8(data):
     waves = {L: reps for L, reps in select(data.records(archive.RIM_MANNA_WAVE), "btw").items()
              if all("joint_s_d_n3" in r for r in reps.values())}
     if not waves:
@@ -262,25 +282,6 @@ def table_7(data):
     header = ["d"] + [f"{x}, n3 = {k}" for k in (2, 3) for x in ("P (%)", "A/1000 C_2", "C_3", "C_4")]
     return (f"Host size, distance and first waves in BTW (L = {L}, {int(audit[1]):,} triggers, "
             f"{int(audit[2])} rigidity violations)", [(header, part_a), (["Condition", "S_0", "C_sm", "C_lg"], rows)])
-
-
-def table_8(data):
-    swap, shifted = INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")
-    rows = []
-    for L, reps in select(data.records(archive.RIM_BTW), "btw").items():
-        reps = [r for r in reps.values() if r["interv_diag"][0, 0] > 0]
-        if not reps:
-            continue
-        changed = np.mean([100.0 * r["interv_diag"][swap, 2] / r["interv_diag"][swap, 0] for r in reps])
-        A = np.array([[r["interv_area"][m, 1] / r["interv_area"][m, 2] for r in reps] for m in (swap, shifted)])
-        diff = A[0] - A[1]
-        t, p = stats.paired_ttest(diff)
-        rows.append([
-            str(L), f"{changed:.1f}%", f"{fmt(mean_std(A[0]), '.2f')} (±{stats.sem(A[0]):.2f})",
-            fmt(mean_std(A[1]), ".2f"), f"{np.mean(diff):+.2f} ± {stats.sem(diff):.2f} (±{mean_std(diff)[1]:.2f})",
-            f"{t:+.2f} ({p:.3f})", f"{stats.sign_flip_p(diff):.4f}"])
-    return ("S_0 height interventions in BTW",
-            [(["L", "S_0 changed", "S_0 swap A/A_ctrl", "Shifted A/A_ctrl", "Difference", "t (p_t)", "p_perm"], rows)])
 
 
 def table_audit(data):
@@ -547,18 +548,35 @@ def text_snapshots(data):
     return rows
 
 
-def text_interventions(data):
-    rows = []
-    for L, reps in select(data.records(archive.RIM_BTW), "btw").items():
-        reps = [r for r in reps.values() if r.get("interv_diag", np.zeros((1, 1)))[0, 0] > 0]
-        if reps:
-            m = INTERV_NAMES.index("shuf_S0")
-            recurrent = 100 * np.mean([r["interv_diag"][m, 1] / r["interv_diag"][m, 0] for r in reps])
-            rows.append((f"L = {L}: recurrent after permutation in S_0", f"{recurrent:.0f}%"))
-            swap, shifted = ([divide(r["interv_area"][m, 1], r["interv_area"][m, 2]) for r in reps]
-                             for m in (INTERV_NAMES.index("shuf_S0_rec"), INTERV_NAMES.index("shuf_S0_shift_rec")))
-            rows.append((f"L = {L}: runs with A/A_ctrl larger for S_0 swaps than for shifted swaps",
-                         f"{np.sum(np.array(swap) > np.array(shifted))} of {len(reps)}"))
+def text_borders(data):
+    rows, edges = [], data.shared(archive.BORDERS)["age_edges"]
+    for model in ("btw", "kms_undir"):
+        by_L = {L: list(reps.values()) for L, reps in select(data.records(archive.BORDERS), model).items()}
+        for L in (min(by_L), max(by_L)):
+            reps = by_L[L]
+            share = [100 * np.sum(r["base"][:, :, 2]) / np.sum(r["base"][:, :, 1:3]) for r in reps]
+            rows.append((f"{model}, L = {L}: S_0 sites that gained grains", percent(mean_std(share), ".1f")))
+            for label, kinds in (("clusters", [0]), ("S_0", [1, 2])):
+                age = [stats.median_age(np.sum(r["ages"][kinds], axis=0), edges) for r in reps]
+                rows.append((f"{model}, L = {L}: median age, {label}", fmt(mean_std(age), ".1f")))
+        gained = [np.divide(*stats.stopping_probabilities(r["reached"], 2)) for L in by_L for r in by_L[L]]
+        by_size = np.mean(np.reshape(gained, (len(by_L), -1)), axis=1)
+        rows.append((f"{model}: P_stop, S_0 that gained grains / clusters, all L", span(by_size, ".1f")))
+        for label, kinds in (("clusters", [0]), ("S_0", [1, 2])):
+            ages = {L: {i: stats.median_age(np.sum(r["ages"][kinds], axis=0), edges) for i, r in enumerate(reps)}
+                    for L, reps in by_L.items()}
+            rows.append((f"{model}: exponent of the median age in L, {label}", fmt(exponent(ages), ".2f")))
+        if model == "btw":
+            share, coverage = [], []
+            for L, reps in by_L.items():
+                site = [stats.border_null(np.sum(r["base"], axis=1), np.sum(r["rim"], axis=1), 1) for r in reps]
+                box = [stats.border_null(r["base_box"], r["rim_box"], 1) for r in reps]
+                share.append(100 * (1 - np.mean([x.delta_phi for x in box]) / np.mean([x.delta_phi for x in site])))
+                coverage.append(100 * np.mean([x.coverage for x in box]))
+                rows.append((f"btw, L = {L}: lost grains, E_rim at matched 3 x 3 heights",
+                             fmt(mean_std([x.E_rim for x in box]), ".2f")))
+            rows += [("btw: excess of lost-grain sites explained by 3 x 3 heights, by L", "; ".join(f"{x:.0f}%" for x in share)),
+                     ("btw: rim sites covered by the 3 x 3 strata, all L", span(coverage, ".1f") + "%")]
     return rows
 
 
@@ -594,10 +612,9 @@ def text_mechanisms(data):
 
 TEXT = {"Scaling (ensemble 1)": text_scaling, "Static clusters (ensemble 2)": text_static,
         "Rims and triggers (ensemble 3)": text_rims, "Distance to S_0 (ensemble 3)": text_distance,
-        "Unconstrained S_0 permutations (ensemble 3)": text_interventions,
         "Host size, distance and first waves (ensemble 4)": text_first_wave, "KMS (ensemble 5)": text_kms,
         "Mosaic (ensemble 6)": text_mosaic, "Snapshots (ensemble 6)": text_snapshots,
-        "Mechanisms (auxiliary runs)": text_mechanisms}
+        "Mechanisms (auxiliary runs)": text_mechanisms, "Borders (border runs)": text_borders}
 
 
 def table_text(data):

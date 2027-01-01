@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Ensemble 3: stopping rims, triggers and interventions (Tables II, III, IV, VIII; Figs. 3c, 3d).
+"""Ensemble 3: stopping rims, triggers and interventions (Tables II, III, IV; Figs. 3c, 3d).
 
 Records stopping-rim nulls and trigger conditioning for BTW and Manna, and S_0 height
 interventions for BTW.
 Runs are stored where the archived ones are: BTW up to L = 1024 in collar_null_interv.npz,
 Manna up to L = 1024 in review_step2.npz, and L = 2048 in nbhd_null_L2048.npz.
-Interventions run for BTW with L <= 512.
+The article does not use the interventions.  They run for BTW with L <= 512 because they draw
+random numbers: without them these runs would take another course.
 """
 
 import sys
