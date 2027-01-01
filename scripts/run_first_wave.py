@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensemble 4: Abelian first waves of BTW avalanches at L = 1024 (Table VIII, Appendix D)."""
+"""Ensemble 4: Abelian first waves of BTW avalanches at L = 1024 (Table VII, Appendix C)."""
 
 import sys
 from pathlib import Path

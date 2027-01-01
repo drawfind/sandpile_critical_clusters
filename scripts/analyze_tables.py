@@ -2,9 +2,9 @@
 """Compute the manuscript tables from the archives; nothing is simulated.
 
   I     trigger-conditioned averages       V     border sites that lost or gained grains
-  II    stopping-rim nulls, triggers       VI    weight counts c_k (exact)
-  III   trigger-conditioned beta_A         VII   conditional exponent gamma(L)
-  IV    four-model comparison              VIII  first waves
+  II    stopping-rim nulls, triggers       VI    conditional exponent gamma(L)
+  III   trigger-conditioned beta_A         VII   first waves
+  IV    four-model comparison
   audit  measured topplings of the drop site against the exact Green's function
   text   most numbers quoted in the text and captions but not in a table
 """
@@ -172,7 +172,7 @@ def table_4(data):
             edges = data.shared(archive.KMS if kms else archive.STATIC_CSD)["csd_edges"]
             tau = mean_std([stats.fit_powerlaw_tau(edges, r["csd_counts"], 10.0, max(50.0, 0.01 * max(static) ** 2))[0]
                             for r in reps])[0]
-            static_cell = f"PL (tau_c = {tau:.2f})"
+            static_cell = f"Broad (tau_c = {tau:.2f})"
         else:
             s_max = np.mean([r["snap_stats"][4] / max(r["snap_stats"][0], 1.0) for r in reps])
             static_cell = f"Perc. (<s_max> = {s_max:.0f})"
@@ -187,11 +187,11 @@ def table_4(data):
             bal, fmt(exponent(ratio(sc, 2, 3))), fmt(exponent(ratio(sc, 3, 1))), fmt(exponent(ratio(sc, 2, 1))),
             fmt(exponent(ratio(sc, A2, 3))),
             f"{violations[0]:.2f}%" if balanced else percent(violations, ".1f"),
-            static_cell, percent(r.phi_obs, ".2f"), fmt(r.E_rim, ".2f" if balanced else ".3f") + "×",
+            static_cell, percent(r.phi_obs, ".2f"), fmt(r.eta_rim),
             fmt(r.or_mh, ".2f"), f"{p_c:.1f}% vs. {p_s0:.1f}%",
         ])
     names = ("Balanced sites", "alpha", "beta_A", "beta_S", "D_a", "P(max nu > q | |A| >= 100)", "Static P(s)",
-             "Rim phi_obs", "Nbhd E_rim", "Nbhd OR_MH", "P(q > 1): C vs. S_0")
+             "Rim phi_obs", "Nbhd eta_rim", "Nbhd OR_MH", "P(q > 1): C vs. S_0")
     rows = [[name, *(c[i] for c in columns)] for i, name in enumerate(names)]
     return "Four-model comparison", [(["Observable", "BTW", "kms_undir", "kms_dir", "Manna"], rows)]
 
@@ -217,15 +217,7 @@ def table_5(data):
                "P_stop lost (%)", "P_stop C (%)", "ratio"], rows)])
 
 
-def table_6(_data):
-    counts = np.ones(1, dtype=np.int64)
-    for _ in range(4):                                   # four weights, uniform on {1, 2, 3, 4}
-        counts = np.convolve(counts, [0, 1, 1, 1, 1])
-    ks = range(4, 17)
-    return "Weight configurations giving H = k", [(["k"] + [str(k) for k in ks], [["c_k"] + [str(counts[k]) for k in ks]])]
-
-
-def table_7(data):
+def table_6(data):
     rows, Ls, notes = [], [], []
     for model in ("btw", "kms_undir", "kms_dir", "manna"):
         kms = model.startswith("kms")
@@ -257,7 +249,7 @@ def table_7(data):
 DISTANCES = ("0 (S_0)", "1", "2", "3–4", "5–8", "9–16", "> 16")     # Manhattan distance to S_0
 
 
-def table_8(data):
+def table_7(data):
     waves = {L: reps for L, reps in select(data.records(archive.RIM_MANNA_WAVE), "btw").items()
              if all("joint_s_d_n3" in r for r in reps.values())}
     if not waves:
@@ -431,6 +423,7 @@ def text_rims(data):
             res = [stats.summarize_nulls([(r[f"base_{m}"], r[f"rimt_{m}"]) for r in reps.values()])
                    for reps in by_L.values() for m in nulls]
             rows += [("manna: E_rim, all nulls and L", span([r.E_rim[0] for r in res])),
+                     ("manna: eta_rim, all nulls and L", span([r.eta_rim[0] for r in res], ".3f")),
                      ("manna: OR, all nulls and L", span([r.or_mh[0] for r in res])),
                      ("manna: <A> by trigger category", span(divide(t[..., 2].sum(1), n.sum(1)), ",.0f")),
                      ("manna: odds ratio of q > 1, C_sm / S_0 at matched n_3, each L", "; ".join(
@@ -490,8 +483,9 @@ def text_kms(data):
             (f"{model}: <S>", fmt(mean_std(s[:, 2] / s[:, 1]), ",.0f")),
             (f"{model}: <q>", fmt(mean_std(s[:, 4] / s[:, 1]))),
             (f"{model}: <max nu / q>, A >= 100", fmt(mean_std(divide(s[:, 11], s[:, 9])), ".1f")),
-            (f"{model}: E_rim; OR; coverage in %, all L", "; ".join(
-                (span([r.E_rim[0] for r in nulls]), span([r.or_mh[0] for r in nulls]),
+            (f"{model}: E_rim; eta_rim; OR; coverage in %, all L", "; ".join(
+                (span([r.E_rim[0] for r in nulls]), span([r.eta_rim[0] for r in nulls], ".3f"),
+                 span([r.or_mh[0] for r in nulls]),
                  span([r.coverage[0] for r in nulls], ".1f")))),
             (f"{model}: largest mean half-run drift of <h/H>", f"{np.max(np.abs(drift)):.4f}"),
             (f"{model}: <S>/<A> at A = 100–300", topplings_per_site(reps)),
@@ -581,7 +575,11 @@ def text_borders(data):
 
 
 def text_mechanisms(data):
-    rows = []
+    # Exact probability that two independent sums of four weights, uniform on {1, 2, 3, 4}, are equal
+    counts = np.ones(1, dtype=np.int64)
+    for _ in range(4):
+        counts = np.convolve(counts, [0, 1, 1, 1, 1])
+    rows = [("kms_dir: P(H = H'), exact", f"{np.sum(counts ** 2):,} / {np.sum(counts) ** 2:,}")]
     for model in ("manna", "kms_dir"):
         by_L = select(data.records(archive.MECHANISMS), model)
         for L in by_L if model == "manna" else (max(by_L),):
@@ -628,7 +626,7 @@ def table_text(data):
 
 
 TABLES = {"I": table_1, "II": table_2, "III": table_3, "IV": table_4, "V": table_5, "VI": table_6, "VII": table_7,
-          "VIII": table_8, "audit": table_audit, "text": table_text}
+          "audit": table_audit, "text": table_text}
 
 
 def print_table(name, title, parts):

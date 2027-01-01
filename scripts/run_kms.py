@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensemble 5: balanced and unbalanced KMS sandpiles (Tables III, IV, VII; Fig. 5).
+"""Ensemble 5: balanced and unbalanced KMS sandpiles (Tables III, IV, VI; Fig. 5).
 
 The quenched toppling matrices are undirected (balanced at every site) or directed
 (balanced only on average).

@@ -65,7 +65,6 @@ python scripts/analyze_tables.py --table IV
 python scripts/analyze_tables.py --table V
 python scripts/analyze_tables.py --table VI
 python scripts/analyze_tables.py --table VII
-python scripts/analyze_tables.py --table VIII
 python scripts/make_figures.py --fig 1
 python scripts/make_figures.py --fig 2
 python scripts/make_figures.py --fig 3
@@ -73,7 +72,7 @@ python scripts/make_figures.py --fig 4
 python scripts/make_figures.py --fig 5
 ```
 
-`--table VI` prints the exact weight counts and needs no archive. `--table audit` compares the mean topplings of
+`--table audit` compares the mean topplings of
 the drop site with the Dirichlet Green's function. `--table text` prints most numbers that the text and captions quote
 but no table lists.
 
@@ -84,9 +83,8 @@ but no table lists.
 | Table III | `collar_null_interv`, `nbhd_null_L2048`, `kms_balance_control` | `analyze_tables.py --table III` |
 | Table IV | `table1_scaling_ensemble`, `fig4_static_csd`, `nbhd_null_L2048`, `kms_balance_control` (also reads `collar_null_interv`, `review_step2`) | `analyze_tables.py --table IV` |
 | Table V | `border_sites` | `analyze_tables.py --table V` |
-| Table VI | none | `analyze_tables.py --table VI` |
-| Table VII | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VII` |
-| Table VIII | `review_step2` | `analyze_tables.py --table VIII` |
+| Table VI | `table1_scaling_ensemble`, `kms_balance_control` | `analyze_tables.py --table VI` |
+| Table VII | `review_step2` | `analyze_tables.py --table VII` |
 | Numbers in the text | all | `analyze_tables.py --table text` |
 | Fig. 1 | `btw_snapshot_L1024` | `make_figures.py --fig 1` |
 | Fig. 2 | `manna_snapshot_L1024` | `make_figures.py --fig 2` |

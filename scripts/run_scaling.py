@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensemble 1: avalanche scaling of BTW and Manna (Tables I, III, IV, VII; Figs. 3a, 4)."""
+"""Ensemble 1: avalanche scaling of BTW and Manna (Tables I, III, IV, VI; Figs. 3a, 4)."""
 
 import sys
 from pathlib import Path
